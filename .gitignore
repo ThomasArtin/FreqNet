@@ -1,1 +1,6 @@
-data/
+# Virtual environments
+.venv/
+
+# Python bytecode / caches
+__pycache__/
+*.py[cod]
