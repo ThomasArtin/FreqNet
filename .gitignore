@@ -1,3 +1,7 @@
+# data (everyone builds it locally)
+data/
+
+
 # Virtual environments
 .venv/
 
