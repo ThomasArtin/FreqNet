@@ -1,182 +1,83 @@
 # FreqNet
 
-CSE 681 - Project 13: Compressed-Domain Image Classification
-
-The idea: classify JPEG images directly from their DCT coefficients (without fully decoding them)
-and compare accuracy and speed with a normal ResNet trained on RGB pixels.
-
-- Student A: data pipeline + RGB ResNet baseline
-- Student B: DCT-domain model
-- Student C: evaluation (accuracy vs speed)
-
----
-
-## Student A progress
-
-| Phase | What | Status |
-|---|---|---|
-| 0 | Project setup (Python 3.12, venv, repo) | Done |
-| 1 | Download CIFAR-10 and save it as JPEG | Done |
-| 2 | Extract DCT coefficients from the JPEGs (for Student B) | Done |
-| 3 | Literature table + report parts for M1 | Next |
-| 4 | Train RGB ResNet baseline | Todo (M2) |
-| 5 | Measure decode + inference time | Todo (M3) |
-
-### What phase 1 does (JPEG)
-
-1. Downloads CIFAR-10 from Hugging Face (`uoft-cs/cifar10`, 50k train / 10k test).
-   The original images are PNG (no compression).
-2. Saves every image as a JPEG file (quality 75, 4:2:0) into class folders.
-3. Checks the result: image counts, image size (32x32 RGB), and a fingerprint.
-
-### What phase 2 does (DCT)
-
-1. Reads the DCT coefficients directly from each JPEG file with `jpeglib` (no decoding to pixels).
-2. Multiplies them by the JPEG quantization table to get the real (dequantized) values.
-3. Saves all images of a split in one `.npz` file.
-4. Checks the result: rebuilds the Y (brightness) channel from the DCT and compares it
-   with the normally decoded image. Error around 1 means the values are correct.
-
-If a data folder doesn't exist, the code creates it (the DCT step also builds the JPEGs first if needed).
-If it exists, it skips building and only runs the checks.
-
----
+CSE 681, Project 13: compressed-domain image classification. We classify CIFAR-10 images
+directly from the DCT coefficients stored in their JPEG files, without decoding back to pixels,
+and compare accuracy and runtime against a ResNet trained on the decoded RGB images. Both models
+see the same JPEG files, so the only difference is the input representation.
 
 ## Setup
 
-Use **Python 3.12** (torch doesn't support 3.15 yet).
+Requires **Python 3.11 or newer** (PyTorch has no wheels for 3.15 yet).
 
 ```
-python3.12 -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-## Get the data
+## Data
 
-Run from the `FreqNet` folder:
+`prepare_data.py` downloads CIFAR-10 from Hugging Face (`uoft-cs/cifar10`) and writes it as JPEG
+files in per-class folders. `prepare_dct.py` reads the DCT coefficients straight out of those
+JPEGs with `jpeglib`, dequantizes them, and stores each split as one `.npz` file. Both scripts
+skip existing output and only re-run their checks in that case.
 
 ```
 python freqnet/load_data/prepare_data.py   # JPEG images
-python freqnet/load_data/prepare_dct.py    # DCT coefficients (also builds the JPEGs if missing)
+python freqnet/load_data/prepare_dct.py    # DCT coefficients
 ```
 
-Other options (both scripts):
+Options: `--force` rebuilds from scratch, `--quality 50` uses another JPEG quality. The first run
+takes a few minutes.
 
-```
---force        # delete and rebuild
---quality 50   # another JPEG quality (saved in a separate folder)
-```
-
-Or from `main.ipynb` (see the first cells):
-
-```python
-from data_utils import build_jpeg_dataset
-from dct_utils import build_dct_dataset
-
-jpeg_dir = build_jpeg_dataset()
-dct_dir = build_dct_dataset()
-```
-
-The first run takes a few minutes (download + 60,000 images). Next runs are fast.
-
-### Output
+Output layout:
 
 ```
 data/
-    cifar10_jpeg_q75/
-        settings.json          # how the data was made + counts + fingerprint
-        train/                 # 50,000 images
-            airplane/00000.jpg
-            automobile/...
-            ... (10 class folders)
-        test/                  # 10,000 images
-            ... (same 10 folders)
-    cifar10_dct_q75/
-        train.npz              # ~154 MB
-        test.npz               # ~31 MB
+    cifar10_jpeg_q75/{train,test}/<class>/<index>.jpg   # ImageFolder-compatible
+    cifar10_dct_q75/{train,test}.npz
 ```
 
-JPEG: the folder name is the label, file names are the image index in the original split.
-This works directly with `torchvision.datasets.ImageFolder`.
-
-DCT: each `.npz` contains
+Each `.npz` contains `y`, `cb`, `cr` (DCT coefficients), `labels`, and `class_names`. Arrays are
+`(block row, block column, coefficient)`:
 
 | Key | Shape (train) | Meaning |
 |---|---|---|
-| `y` | (50000, 4, 4, 64) | brightness DCT, one 8x8 block per 8x8 pixels |
-| `cb` | (50000, 2, 2, 64) | blue color DCT (half size because of 4:2:0) |
-| `cr` | (50000, 2, 2, 64) | red color DCT |
+| `y` | (50000, 4, 4, 64) | brightness DCT |
+| `cb` | (50000, 2, 2, 64) | blue chroma DCT (half size, 4:2:0) |
+| `cr` | (50000, 2, 2, 64) | red chroma DCT |
 | `labels` | (50000,) | class index 0-9 |
-| `class_names` | (10,) | airplane, automobile, ... |
 
-Values are dequantized DCT coefficients (int16). The 64 values are the 8x8 block in row order,
-index 0 is the DC value (top-left). Test has the same keys with 10,000 images.
-
-Load it with:
+`DCTLateConcatResNet` expects the coefficients on the channel axis:
 
 ```python
-import numpy as np
+import numpy as np, torch
 data = np.load("data/cifar10_dct_q75/train.npz")
-y, cb, cr, labels = data["y"], data["cb"], data["cr"], data["labels"]
+y = torch.from_numpy(data["y"]).permute(0, 3, 1, 2).float()  # (50000, 64, 4, 4)
 ```
 
-### Fingerprint
+Data settings (dataset revision, JPEG quality, subsampling, seed) live in
+`freqnet/load_data/config.py`.
 
-At the end `prepare_data.py` prints a fingerprint (a hash of all JPEG files).
-If we all get the same fingerprint, we all have exactly the same data.
-Please run it and add yours:
+## Usage
 
-| Student | Fingerprint |
+`main.ipynb` builds and checks the data, visualizes originals vs JPEG and the DCT
+representation, and plots model cost and architecture diagrams. Its first cell adds
+`freqnet/load_data` to the import path; restart the kernel after changing a module.
+
+## Repository layout
+
+| Path | Contents |
 |---|---|
-| A | |
-| B | |
-| C | |
-
-If yours is different, compare `pip freeze` (the Pillow version can change the JPEG bytes).
-
----
-
-## Settings (decided, please don't change without telling the team)
-
-All in `freqnet/load_data/config.py`:
-
-| Setting | Value |
-|---|---|
-| Dataset | `uoft-cs/cifar10` on Hugging Face, pinned revision |
-| Split | official CIFAR-10 split, 50,000 train / 10,000 test |
-| JPEG encoder | Pillow |
-| JPEG quality | 75 |
-| Chroma subsampling | 4:2:0 |
-| DCT reader | jpeglib |
-| Seed | 42 |
-
-Citation: Krizhevsky, "Learning Multiple Layers of Features from Tiny Images", Tech Report, 2009.
-
----
-
-## Files
-
-Student A files are in `freqnet/load_data/`:
-
-| File | What it does |
-|---|---|
-| `config.py` | all settings and paths |
-| `data_utils.py` | load CIFAR-10, save JPEGs, count/check/fingerprint, `build_jpeg_dataset()` |
-| `prepare_data.py` | script that builds the JPEG dataset |
-| `dct_utils.py` | read DCT from JPEG, check it, `build_dct_dataset()`, `load_dct()` |
-| `prepare_dct.py` | script that builds the DCT dataset |
-| `test_data_utils.py` | tests for the JPEG part |
-| `test_dct_utils.py` | tests for the DCT part |
-
-In the root:
-
-| File | What it does |
-|---|---|
-| `main.ipynb` | builds/checks the data, shows images, original vs JPEG, DCT demo, frequency chart |
-
-Note for the notebook: the first cell adds `freqnet/load_data` to the path.
-After changing a `.py` file, restart the kernel and run all cells.
+| `freqnet/load_data/config.py` | settings and paths |
+| `freqnet/load_data/data_utils.py` | JPEG pipeline, `build_jpeg_dataset()` |
+| `freqnet/load_data/dct_utils.py` | DCT pipeline, `build_dct_dataset()`, `load_dct()` |
+| `freqnet/load_data/prepare_*.py` | command-line entry points |
+| `freqnet/cifar_resnet.py` | RGB baseline, `CIFARResNet` |
+| `freqnet/dct_late_concat_resnet.py` | DCT model, `DCTLateConcatResNet` |
+| `freqnet/layers.py` | shared `conv3x3` and `ResidualBlock` |
+| `freqnet/utils.py` | `count_parameters`, `count_macs`, `summarize` |
+| `freqnet/viz.py` | `plot_architectures` |
 
 ## Tests
 
@@ -184,16 +85,9 @@ After changing a `.py` file, restart the kernel and run all cells.
 python -m pytest freqnet/load_data
 ```
 
----
+## Status
 
-## For the team
+Data pipeline and both models are in place. Remaining: RGB baseline and DCT training runs, the
+accuracy vs speed comparison, and the DCT band ablation.
 
-- **Student B:** the DCT data is ready. Run `python freqnet/load_data/prepare_dct.py`
-  and load `data/cifar10_dct_q75/train.npz` (format above). Tell me if you need a different format.
-- **Student C:** the baseline will be trained on these same JPEG files (not the original PNGs),
-  so both models see the same input. Please share the timing protocol early.
-
-## Notes
-
-- `data/` and `.venv/` are not pushed to GitHub. Everyone builds the data locally.
-- Code scaffolding was AI-assisted; everything was run and checked by me.
+`data/` and `.venv/` are generated locally and not committed.
