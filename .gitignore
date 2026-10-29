@@ -8,3 +8,4 @@ data/
 # Python bytecode / caches
 __pycache__/
 *.py[cod]
+.DS_Store
