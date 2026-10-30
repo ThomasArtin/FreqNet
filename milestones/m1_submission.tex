@@ -147,11 +147,39 @@ No inverse DCT or color conversion is performed. The model has 0.79\,M parameter
 6.7\,M MACs per image, against 0.86\,M parameters and 126\,M MACs for ResNet-56; the reduction
 comes from starting at $4\times4$ spatial resolution instead of $32\times32$.
 
-\textbf{Evaluation protocol.} Both models are trained with the same optimizer, schedule and
-seed (42) and evaluated on the 10{,}000 test images. We report (i) top-1 test accuracy,
-(ii) parameter count and MACs, and (iii) time per image on CPU, split into decode time
-(JPEG$\to$DCT for our model, JPEG$\to$RGB for the baseline, both with \texttt{jpeglib}) and
-inference time, as the median over repeated runs.
+% \textbf{Evaluation protocol.} Both models are trained with the same optimizer, schedule and
+% seed (42) and evaluated on the 10{,}000 test images. We report (i) top-1 test accuracy,
+% (ii) parameter count and MACs, and (iii) time per image on CPU, split into decode time
+% (JPEG$\to$DCT for our model, JPEG$\to$RGB for the baseline, both with \texttt{jpeglib}) and
+% inference time, as the median over repeated runs.
+
+\subsection{Accuracy and Speed Comparison Protocol}
+\label{sec:evaluation}
+\textbf{Accuracy and fairness.} Both models will use identical JPEG files (quality 75,
+4:2:0), the same optimizer, training schedule, epoch budget and seed (42). A fixed,
+class-stratified validation subset will be held out from the 50{,}000-image training
+partition for checkpoint selection; the 10{,}000 test labels will not be used for tuning.
+Normalization statistics will be learned from training data only. We will report top-1
+accuracy, parameter count and MACs, making the approximate parameter-budget match explicit:
+\[
+\mathrm{Accuracy}(\%)=100\,\frac{\text{correct predictions}}{\text{evaluated images}}.
+\]
+
+\textbf{Timing.} The primary metric will be end-to-end latency: from opening a JPEG to
+obtaining its predicted class. It includes full RGB decoding or DCT extraction and
+dequantization, input rearrangement/normalization, and model inference. Both paths will run
+on the same CPU with batch size 1, FP32, fixed thread settings, evaluation mode and gradients
+disabled. After pre-reading the selected files and 20 warmup calls, we will measure five
+passes over the same 500 fixed test images. For each pass, per-image latency is the total
+elapsed time divided by 500; we will report the median across passes. Model loading,
+plotting and result-file writes are excluded. Hardware and software versions will be recorded.
+
+\textbf{Comparison.} Model-only inference will also be timed with inputs prepared in advance
+for both models, to separate network cost from preprocessing. Total latency will be measured
+directly, rather than obtained by adding separately measured medians. Speedup is
+$T_{\mathrm{RGB}}/T_{\mathrm{DCT}}$ under the same timing conditions; values above 1 favour
+DCT. Table~\ref{tab:sizes} contains preprocessing measurements only; trained-model accuracy
+and end-to-end comparisons are planned for M2.
 
 \section{Feasibility \& Compute Plan}
 \label{sec:feasibility}
