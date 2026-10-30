@@ -1,0 +1,214 @@
+\documentclass[11pt]{article}
+
+% ============================================================
+% Milestone 1 -- Project Proposal & Literature Review
+% DIP Team Project -- Project B13
+% ============================================================
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[round]{natbib}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true, linkcolor=blue!50!black, citecolor=blue!50!black, urlcolor=blue!50!black}
+\usepackage{enumitem}
+\usepackage{xcolor}
+
+\title{\LARGE Project Proposal \& Literature Review \\[4pt]
+\large Compressed-Domain Image Classification}
+\author{
+  Ahmed Hossam Kamal Mahmoud Ali \\ \small 2501443 \and
+  Thomas Joseph Kamel Youssef Artin \\ \small 2501702 \and
+  Mostafa Ashraf Mohamed Abdelazim Tolba \\ \small 2501344
+}
+\date{Milestone 1 --- 29 October 2026 \\{} CSE 681 --- Digital Image Processing \& Video Processing --- Project B13}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A JPEG file already stores each image as quantized $8\times8$ block DCT coefficients, but a
+standard classifier decodes them back to RGB pixels before using them. We will instead train a
+classifier on the dequantized coefficients, without decoding, and compare it with a ResNet
+trained on the decoded RGB images of the same files, matched for parameter count. We measure
+test accuracy and decode-plus-inference time on CIFAR-10 re-encoded as JPEG (quality 75,
+4:2:0). The coefficient extraction pipeline is already working; Section~\ref{sec:demo} reports
+its results.
+\end{abstract}
+
+\section{Problem Statement \& Motivation}
+\label{sec:motivation}
+Decoding a JPEG means entropy decoding, dequantization, an $8\times8$ inverse DCT per block,
+chroma upsampling and a YCbCr$\to$RGB conversion. The first layers of a CNN learn local
+frequency filters, which the DCT already provides, and the coefficients are spatially
+downsampled by 8. Classifying directly from them therefore skips most of the decoding work.
+The project applies course material on the 2-D DCT, JPEG quantization and the 4:2:0 YCbCr
+format, and asks how much accuracy a DCT-domain classifier gives up, or gains, relative to
+decode-then-classify, and how much time it saves.
+
+\section{Related Work}
+\label{sec:related}
+\citet{gueguen2018faster} feed the luma and chroma DCT coefficients of ImageNet JPEGs into a
+modified ResNet-50. Because the coefficients are already at 1/8 resolution, they remove the
+early downsampling stages and process luma and chroma in separate branches that are merged
+late (``late concatenation''). They report networks that are faster and more accurate than the
+RGB ResNet-50, and others that match its accuracy at 1.77$\times$ the speed. Our DCT model
+follows the same design, scaled to $32\times32$ CIFAR images where the luma DCT grid is only
+$4\times4$. The baseline is the CIFAR residual network of \citet{he2016deep}.
+
+Recent work shows the idea transfers. \citet{park2023rgb} train Vision Transformers on JPEG
+DCT blocks used as patches, and get up to 39.2\% faster training and 17.9\% faster inference
+than on RGB with no accuracy loss. \citet{yang2025uncover} show that DCT-domain models for JPEG
+quality enhancement exploit correlations between coefficients to outperform pixel-domain
+models in PSNR at higher throughput. The comparison we propose is therefore meaningful, and
+the outcome should depend mainly on how the coefficients are normalized and how luma and
+chroma are combined.
+
+\section{Data, Baseline \& Demo}
+\label{sec:data}
+We use the full CIFAR-10 set (60{,}000 $32\times32$ images, 10 classes; 50{,}000 train and
+10{,}000 test) from Hugging Face (\href{https://huggingface.co/datasets/uoft-cs/cifar10}{\texttt{uoft-cs/cifar10}},
+pinned revision), re-encoded to JPEG at quality 75 with 4:2:0 chroma subsampling. CIFAR-10 is
+freely available for research use, and both models see the same JPEG files, so the input
+representation is the only difference between them. The baseline is ResNet-56 for CIFAR
+\citep{he2016deep} trained on the decoded RGB images: with 0.86\,M parameters it is the
+standard CIFAR ResNet closest to our 0.79\,M-parameter DCT model.
+
+\subsection{Extracted-DCT Demo Results}
+\label{sec:demo}
+The extraction pipeline (Student A's M1 task) is implemented and was run on the full dataset.
+Each JPEG is read with \texttt{jpeglib}, which returns the quantized coefficients without
+decoding to pixels; we multiply them by the file's quantization tables and store each split as
+one NumPy archive. Results:
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item All 50{,}000 train and 10{,}000 test images were extracted. Per image, $Y$ is
+        $4\times4$ blocks $\times$ 64 coefficients and $C_b$, $C_r$ are $2\times2\times64$ each.
+  \item \textbf{Correctness:} applying the inverse DCT to the extracted $Y$ reproduces the luma
+        of the normally decoded JPEG with a mean absolute error of 0.63 grey levels (maximum
+        1.21) over 1{,}000 test images, i.e.\ rounding differences only
+        (Figure~\ref{fig:demo}).
+  \item \textbf{Storage:} the training JPEGs occupy 46\,MB; the dequantized coefficients occupy
+        154\,MB (train) and 31\,MB (test) as uncompressed \texttt{int16}.
+  \item \textbf{Decode time:} reading the DCT coefficients of a CIFAR-10 image takes 155\,$\mu$s
+        and a full JPEG$\to$RGB decode 145\,$\mu$s (Table~\ref{tab:sizes}); what this means for
+        the comparison is discussed in Section~\ref{sec:risk}.
+  \item \textbf{Larger images:} on 500 Imagenette validation images\footnote{10-class ImageNet
+        subset, \url{https://github.com/fastai/imagenette} (320\,px version).} re-encoded at the
+        same settings, the DCT path is already faster at $224\times224$ and 1.29$\times$ faster
+        at native resolution, although our DCT time also includes dequantization.
+\end{itemize}
+
+\begin{table}[!ht]
+\centering
+\caption{Per-image decode time with \texttt{jpeglib} on CPU (Apple M5), median of 5 runs over
+500 images per row.}
+\label{tab:sizes}
+\small
+\begin{tabular}{@{}llrrr@{}}
+\toprule
+\textbf{Images} & \textbf{Size} & \textbf{JPEG$\to$DCT ($\mu$s)} & \textbf{JPEG$\to$RGB ($\mu$s)} & \textbf{RGB / DCT} \\
+\midrule
+CIFAR-10 test   & $32\times32$                 & 155 & 145 & 0.94 \\
+Imagenette val  & $64\times64$                 & 172 & 168 & 0.98 \\
+Imagenette val  & $128\times128$               & 244 & 245 & 1.01 \\
+Imagenette val  & $224\times224$               & 379 & 446 & 1.18 \\
+Imagenette val  & native, ${\sim}426\times320$ & 697 & 896 & 1.29 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[!ht]
+\centering
+\includegraphics[width=0.52\linewidth]{figures/dct_demo.png}
+\caption{Extracted-DCT demo on CIFAR-10 test images. Left to right: decoded JPEG (q75); luma
+rebuilt by inverse DCT of the extracted coefficients; $\log|\cdot|$ of the $Y$ coefficients
+(most high-frequency coefficients are zero after quantization); DC coefficient of each block,
+the $4\times4$ ``thumbnail'' seen by the network.}
+\label{fig:demo}
+\end{figure}
+
+\section{Proposed Method}
+\label{sec:method}
+The network receives three tensors of dequantized coefficients, with the 64 coefficients of
+each $8\times8$ block on the channel axis: luma $Y\in\mathbb{R}^{64\times4\times4}$ and chroma
+$C_b, C_r\in\mathbb{R}^{64\times2\times2}$. Following \citet{gueguen2018faster}:
+\begin{enumerate}[leftmargin=*,itemsep=1pt]
+  \item per-coefficient batch normalization, since DC and high-frequency coefficients differ in
+        scale by orders of magnitude;
+  \item a luma branch (two $3\times3$ convolutions and one residual block, 64 channels) and a
+        shared chroma branch (one $3\times3$ convolution, 48 channels), with the chroma maps
+        upsampled to $4\times4$;
+  \item concatenation, a $1\times1$ merge convolution, three residual blocks (the last at
+        stride 2, 128 channels), global average pooling and a linear classifier.
+\end{enumerate}
+No inverse DCT or color conversion is performed. The model has 0.79\,M parameters and
+6.7\,M MACs per image, against 0.86\,M parameters and 126\,M MACs for ResNet-56; the reduction
+comes from starting at $4\times4$ spatial resolution instead of $32\times32$.
+
+% \textbf{Evaluation protocol.} Both models are trained with the same optimizer, schedule and
+% seed (42) and evaluated on the 10{,}000 test images. We report (i) top-1 test accuracy,
+% (ii) parameter count and MACs, and (iii) time per image on CPU, split into decode time
+% (JPEG$\to$DCT for our model, JPEG$\to$RGB for the baseline, both with \texttt{jpeglib}) and
+% inference time, as the median over repeated runs.
+
+\subsection{Accuracy and Speed Comparison Protocol}
+\label{sec:evaluation}
+\textbf{Accuracy and fairness.} Both models (the DCT-based model and the RGB-based baseline model) will use the same optimizer, training schedule and seed (42). Both models will be evaluated on the same 10,000 test images. Normalization statistics will be learned from training data only. We will report top-1 accuracy, parameter count and MACs, making the approximate parameter-budget match explicit:
+
+\[
+\mathrm{Accuracy}(\%)=100\,\frac{\text{correct predictions}}{\text{evaluated images}}.
+\]
+
+\textbf{Timing.} We will measure the time per image on CPU, from opening a JPEG to obtaining its predicted class. This includes image preprocessing (JPEG decoding to RGB for the baseline and DCT extraction for our model) and model inference. We will also report preprocessing and inference times separately to show the contribution of each stage.
+
+\textbf{Comparison.} Both models will be compared based on accuracy, parameter count, MACs and processing time. Table~\ref{tab:sizes} contains preprocessing measurements only; trained-model accuracy and end-to-end comparisons are planned for M2.
+\section{Feasibility \& Compute Plan}
+\label{sec:feasibility}
+Compute tier: CPU-OK / GPU-light. On a laptop CPU (Apple M5, batch size 128) the DCT model
+trains at about 31\,s per epoch and ResNet-56 at about 6\,min per epoch, so a 30-epoch run
+takes roughly 15\,minutes and 3\,hours respectively; a free GPU can shorten the baseline. The
+full DCT dataset (185\,MB) fits in memory, so no subsampling of CIFAR-10 is needed.
+
+\textbf{MVP:} the RGB ResNet baseline and the DCT-domain classifier, both trained on CIFAR-10
+JPEG q75, with one table of test accuracy, parameters and decode + inference time for each.
+
+\textbf{Stretch goal:} an ablation on which DCT frequency bands matter, by training the DCT
+model on only the first $k$ coefficients of each block (the catalog's M3 ablation).
+
+\section{Risk Assessment}
+\label{sec:risk}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{The DCT model may be less accurate than the RGB baseline.} Standard pixel
+        augmentations (random crop, flip) do not apply directly to coefficients, and the
+        $4\times4$ luma grid is small. The accuracy gap is itself a valid outcome and will be
+        reported as such.
+  \item \textbf{The decode speed-up is negligible on CIFAR-10.} At $32\times32$, reading the
+        DCT coefficients is in fact slightly slower than a full JPEG$\to$RGB decode (155 vs
+        145\,$\mu$s, Table~\ref{tab:sizes}), so on this dataset the speed-up has to come from
+        the network itself. Decoding only gets cheaper on much larger images, where the skipped
+        inverse DCT, upsampling and color conversion outweigh the decoder's fixed per-call
+        cost; the Imagenette rows of the table show this.
+  \item \textbf{Timing measurements are noisy.} Python overhead and disk caching distort small
+        per-image timings. We time decoding and inference separately, on the same machine and
+        files, with warm caches, and report the median of repeated runs.
+\end{itemize}
+
+\section{Work Breakdown}
+\label{sec:workbreakdown}
+\begin{itemize}[leftmargin=*,itemsep=1pt]
+  \item \textbf{M1 (Wk 3):} A --- JPEG$\to$DCT extraction pipeline and dataset choice;
+        B --- DCT classifier architecture; C --- accuracy/speed comparison protocol.
+  \item \textbf{M2 (Wk 6):} A --- RGB baseline trained, accuracy recorded; B --- DCT classifier,
+        first checkpoint; C --- preliminary accuracy and speed comparison.
+  \item \textbf{M3 (Wk 9):} A --- final RGB baseline; B --- final DCT classifier; C --- full
+        accuracy-vs-speed table and the DCT frequency-band ablation.
+\end{itemize}
+
+\setlength{\bibsep}{3pt}
+{\small
+\bibliographystyle{unsrtnat}
+\bibliography{references}}
+
+\end{document}
