@@ -17,7 +17,7 @@
 \usepackage{xcolor}
 
 \title{\LARGE Project Proposal \& Literature Review \\[4pt]
-\large FreqNet: Image Classification from JPEG DCT Coefficients}
+\large Compressed-Domain Image Classification}
 \author{
   Ahmed Hossam Kamal Mahmoud Ali \\ \small 2501443 \and
   Thomas Joseph Kamel Youssef Artin \\ \small 2501702 \and
@@ -155,32 +155,15 @@ comes from starting at $4\times4$ spatial resolution instead of $32\times32$.
 
 \subsection{Accuracy and Speed Comparison Protocol}
 \label{sec:evaluation}
-\textbf{Accuracy and fairness.} Both models will use identical JPEG files (quality 75,
-4:2:0), the same optimizer, training schedule, epoch budget and seed (42). A fixed,
-class-stratified validation subset will be held out from the 50{,}000-image training
-partition for checkpoint selection; the 10{,}000 test labels will not be used for tuning.
-Normalization statistics will be learned from training data only. We will report top-1
-accuracy, parameter count and MACs, making the approximate parameter-budget match explicit:
+\textbf{Accuracy and fairness.} Both models (the DCT-based model and the RGB-based baseline model) will use the same optimizer, training schedule and seed (42). Both models will be evaluated on the same 10,000 test images. Normalization statistics will be learned from training data only. We will report top-1 accuracy, parameter count and MACs, making the approximate parameter-budget match explicit:
+
 \[
 \mathrm{Accuracy}(\%)=100\,\frac{\text{correct predictions}}{\text{evaluated images}}.
 \]
 
-\textbf{Timing.} The primary metric will be end-to-end latency: from opening a JPEG to
-obtaining its predicted class. It includes full RGB decoding or DCT extraction and
-dequantization, input rearrangement/normalization, and model inference. Both paths will run
-on the same CPU with batch size 1, FP32, fixed thread settings, evaluation mode and gradients
-disabled. After pre-reading the selected files and 20 warmup calls, we will measure five
-passes over the same 500 fixed test images. For each pass, per-image latency is the total
-elapsed time divided by 500; we will report the median across passes. Model loading,
-plotting and result-file writes are excluded. Hardware and software versions will be recorded.
+\textbf{Timing.} We will measure the time per image on CPU, from opening a JPEG to obtaining its predicted class. This includes image preprocessing (JPEG decoding to RGB for the baseline and DCT extraction for our model) and model inference. We will also report preprocessing and inference times separately to show the contribution of each stage.
 
-\textbf{Comparison.} Model-only inference will also be timed with inputs prepared in advance
-for both models, to separate network cost from preprocessing. Total latency will be measured
-directly, rather than obtained by adding separately measured medians. Speedup is
-$T_{\mathrm{RGB}}/T_{\mathrm{DCT}}$ under the same timing conditions; values above 1 favour
-DCT. Table~\ref{tab:sizes} contains preprocessing measurements only; trained-model accuracy
-and end-to-end comparisons are planned for M2.
-
+\textbf{Comparison.} Both models will be compared based on accuracy, parameter count, MACs and processing time. Table~\ref{tab:sizes} contains preprocessing measurements only; trained-model accuracy and end-to-end comparisons are planned for M2.
 \section{Feasibility \& Compute Plan}
 \label{sec:feasibility}
 Compute tier: CPU-OK / GPU-light. On a laptop CPU (Apple M5, batch size 128) the DCT model
