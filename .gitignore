@@ -9,3 +9,6 @@ data/
 __pycache__/
 *.py[cod]
 .DS_Store
+
+# trained models
+checkpoints/
