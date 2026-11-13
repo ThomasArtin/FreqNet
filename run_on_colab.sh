@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs main.ipynb on a Colab GPU and saves the executed copy (with all outputs) as main_run.ipynb.
-# main.ipynb itself is not changed.
+# Runs main.ipynb on a Colab GPU and saves the executed copy (with all outputs) as runs/main_<timestamp>.ipynb.
+# main.ipynb itself is not changed. For a local run use ./run_local.sh.
 #
 # One-time setup:
 #   uv tool install google-colab-cli
@@ -10,24 +10,24 @@
 #   ./run_on_colab.sh
 #
 # Notes:
-#   - uploads the current code, including uncommitted changes (data/, .venv/, .git/ are left out)
+#   - uploads the current code, including uncommitted changes (data/, .venv/, .git/, runs/ are left out)
 #   - the notebook picks the device itself (cuda on Colab, mps or cpu on a Mac)
 #   - each cell and its printed output is shown here while it runs
-#   - if a cell fails, main_run.ipynb is still downloaded with the error in it
-#   - main_run.ipynb is overwritten by every run
+#   - if a cell fails, the run is still saved with the error in it
 #   - all report numbers (accuracy, timings, hardware info) come from this Colab run
 #   - the Colab session is always stopped at the end, even if a step fails
 
 set -euo pipefail
 
 SESSION=freqnet
+OUT="runs/main_$(date +%Y%m%d_%H%M%S).ipynb"
 cd "$(dirname "$0")"
 
 colab new -s "$SESSION" --gpu T4
-trap 'colab stop -s "$SESSION"; rm -f /tmp/freqnet.tgz /tmp/freqnet_result.tgz' EXIT
+trap 'colab stop -s "$SESSION"; rm -f /tmp/freqnet.tgz /tmp/freqnet_result.tgz /tmp/main_run.ipynb' EXIT
 
 COPYFILE_DISABLE=1 tar czf /tmp/freqnet.tgz --exclude=data --exclude=.venv --exclude=.git --exclude=.claude \
-    --exclude=checkpoints --exclude=main_run.ipynb .
+    --exclude=checkpoints --exclude=runs .
 colab upload -s "$SESSION" /tmp/freqnet.tgz /content/freqnet.tgz
 
 colab exec -s "$SESSION" --timeout 0 <<'EOF'
@@ -49,4 +49,7 @@ print("\nnotebook finished" if run.returncode == 0 else "\nnotebook FAILED, see 
 EOF
 
 colab download -s "$SESSION" /content/result.tgz /tmp/freqnet_result.tgz
-tar xzf /tmp/freqnet_result.tgz
+tar xzf /tmp/freqnet_result.tgz -C /tmp
+mkdir -p runs
+mv /tmp/main_run.ipynb "$OUT"
+echo "saved $OUT"
