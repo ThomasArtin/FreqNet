@@ -6,6 +6,8 @@ import torch.nn as nn
 from torch.utils.data import DataLoader, TensorDataset, random_split
 from tqdm.auto import tqdm
 
+from .augment_dct import random_flip
+
 SEED = 42
 
 
@@ -51,7 +53,7 @@ def make_loaders(train_set, val_set, test_set, batch_size=128, seed=SEED):
     return train_loader, val_loader, test_loader
 
 
-def run_epoch(model, loader, loss_fn, device, optimizer=None, desc=None):
+def run_epoch(model, loader, loss_fn, device, optimizer=None, augment=False, desc=None):
     training = optimizer is not None
     model.train(training)
     total_loss, correct, count = 0.0, 0, 0
@@ -60,6 +62,8 @@ def run_epoch(model, loader, loss_fn, device, optimizer=None, desc=None):
         for *inputs, labels in tqdm(loader, desc=desc, leave=False):
             inputs = [x.to(device) for x in inputs]
             labels = labels.to(device)
+            if training and augment:
+                inputs = random_flip(*inputs)
 
             logits = model(*inputs)
             loss = loss_fn(logits, labels)
@@ -82,7 +86,8 @@ def evaluate(model, loader, device=None):
     return run_epoch(model, loader, nn.CrossEntropyLoss(), device, desc="test")
 
 
-def train(model, train_loader, val_loader, epochs=30, lr=0.1, momentum=0.9, weight_decay=5e-4, device=None):
+def train(model, train_loader, val_loader, epochs=30, lr=0.1, momentum=0.9, weight_decay=5e-4, augment=False,
+          device=None):
     device = device or get_device()
     model.to(device)
 
@@ -92,7 +97,8 @@ def train(model, train_loader, val_loader, epochs=30, lr=0.1, momentum=0.9, weig
 
     history = []
     for epoch in range(1, epochs + 1):
-        train_loss, train_acc = run_epoch(model, train_loader, loss_fn, device, optimizer, desc=f"epoch {epoch} train")
+        train_loss, train_acc = run_epoch(model, train_loader, loss_fn, device, optimizer, augment,
+                                          desc=f"epoch {epoch} train")
         val_loss, val_acc = run_epoch(model, val_loader, loss_fn, device, desc=f"epoch {epoch} val")
         scheduler.step()
 
