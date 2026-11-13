@@ -35,16 +35,29 @@ def per_class_accuracy(matrix):
     return (matrix.diag() / matrix.sum(dim=1)).tolist()
 
 
-def inference_time(model, inputs, repeats=50, warmup=5):
-    model.cpu().eval()
+def decode_time(read_fn, paths, repeats=5):
+    runs = []
+    for _ in range(repeats):
+        start = time.perf_counter()
+        for path in paths:
+            read_fn(path)
+        runs.append((time.perf_counter() - start) / len(paths))
+    return statistics.median(runs)
+
+
+def inference_time(model, inputs, device="cpu", repeats=50, warmup=5):
+    device = torch.device(device)
+    model.to(device).eval()
+    inputs = [x.to(device) for x in inputs]
     times = []
 
     with torch.no_grad():
-        for _ in range(warmup):
-            model(*inputs)
-        for _ in range(repeats):
+        for i in range(warmup + repeats):
             start = time.perf_counter()
             model(*inputs)
-            times.append(time.perf_counter() - start)
+            if device.type == "cuda":
+                torch.cuda.synchronize()
+            if i >= warmup:
+                times.append(time.perf_counter() - start)
 
     return statistics.median(times) / len(inputs[0])
