@@ -11,7 +11,7 @@
 #
 # Notes:
 #   - uploads the current code, including uncommitted changes (data/, .venv/, .git/ are left out)
-#   - the notebook runs with device "cuda" on Colab
+#   - the notebook picks the device itself (cuda on Colab, mps or cpu on a Mac)
 #   - each cell and its printed output is shown here while it runs
 #   - if a cell fails, main_run.ipynb is still downloaded with the error in it
 #   - main_run.ipynb is overwritten by every run
@@ -32,14 +32,10 @@ colab upload -s "$SESSION" /tmp/freqnet.tgz /content/freqnet.tgz
 
 colab exec -s "$SESSION" --timeout 0 <<'EOF'
 import os, subprocess, tarfile
-from pathlib import Path
 
 os.makedirs("/content/FreqNet", exist_ok=True)
 tarfile.open("/content/freqnet.tgz").extractall("/content/FreqNet", filter="data")
 subprocess.run(["pip", "install", "-q", "jpeglib", "papermill"], check=True)
-
-notebook = Path("/content/FreqNet/main.ipynb")
-notebook.write_text(notebook.read_text().replace('torch.device(\\"cpu\\")', 'torch.device(\\"cuda\\")'))
 
 run = subprocess.Popen(["papermill", "main.ipynb", "main_run.ipynb", "-k", "python3", "--log-output", "--no-progress-bar"],
                        cwd="/content/FreqNet", stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
