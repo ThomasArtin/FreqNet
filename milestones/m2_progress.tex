@@ -1,8 +1,8 @@
 \documentclass[11pt]{article}
 
 % ============================================================
-% Milestone 2 -- Progress Report Template
-% DIP Team Project
+% Milestone 2 -- Progress Report
+% DIP Team Project -- Project B13
 % ============================================================
 \usepackage[margin=1in]{geometry}
 \usepackage[T1]{fontenc}
@@ -17,80 +17,159 @@
 \usepackage{xcolor}
 \usepackage{caption}
 
-\newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
-
 \title{\LARGE Progress Report \\[4pt]
-\large \todo{Project Title}}
+\large Compressed-Domain Image Classification}
 \author{
-  \todo{Student A Full Name} \and
-  \todo{Student B Full Name} \and
-  \todo{Student C Full Name}
+  Ahmed Hossam Kamal Mahmoud Ali \\ \small 2501443 \and
+  Thomas Joseph Kamel Youssef Artin \\ \small 2501702 \and
+  Mostafa Ashraf Mohamed Abdelazim Tolba \\ \small 2501344
 }
-\date{Milestone 2 --- \todo{Date} \\{} [COURSE CODE] --- Digital Image Processing}
+\date{Milestone 2 --- 20 November 2026 \\{} CSE 681 --- Digital Image Processing \& Video Processing --- Project B13}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-\todo{3--5 sentences: recap the problem, state what is implemented and working now,
-and headline your single most important preliminary result.}
+We classify CIFAR-10 images from the DCT coefficients stored in their JPEG files, and compare
+that classifier with a ResNet-56 trained on the decoded RGB images of the same files. Both
+models are now trained for 30 epochs with the same optimizer, split, and seed. On the 10{,}000
+test images the RGB model reaches 85.75\% top-1 accuracy and the DCT model reaches 67.87\%.
+On the same CPU the DCT model is about 3.3$\times$ faster end to end, because it does about
+19$\times$ fewer multiply-adds.
 \end{abstract}
 
 \section{Recap}
 \label{sec:recap}
-\todo{1 paragraph: problem, baseline, dataset -- carried over from M1, updated if scope
-changed.}
+The task is unchanged from Milestone~1. CIFAR-10 is re-encoded as JPEG at quality 75 with
+4:2:0 subsampling (50{,}000 train, 10{,}000 test). The baseline reads those files back to
+$32\times32$ RGB pixels and classifies them with the CIFAR ResNet-56 of \citet{he2016deep}.
+The DCT model reads the dequantized coefficients directly, with no inverse DCT and no color
+conversion, using the late-concatenation ResNet of \citet{gueguen2018faster} scaled to a
+$4\times4$ luma grid. Both models see the same JPEG files. The minimum deliverable is one
+table of test accuracy, parameter count, and decode-plus-inference time.
 
 \section{Implementation Status}
 \label{sec:status}
-\todo{What is built and working right now. Be concrete: architecture as actually
-implemented (not as planned), training configuration, any deviation from the M1 plan
-and why.}
+The training code is \texttt{freqnet/train.py}. Both models use seed 42, batch size 128,
+SGD with learning rate 0.1, momentum 0.9 and weight decay $5\times10^{-4}$, and a cosine
+schedule for 30 epochs. The 50{,}000 training images are split into 45{,}000 train and
+5{,}000 validation with that seed. The 10{,}000 test images are used once, after training.
+Horizontal flip is the only augmentation: on pixels for the baseline, and by the matching
+sign change on DCT coefficients for the other model. RGB pixels are divided by 255, so each
+channel is a float between 0 and 1. We do not subtract a dataset mean.
+
+This is shorter than the CIFAR schedule in \citet{he2016deep}, which runs for about 164
+epochs, drops the learning rate at fixed iteration counts, and uses a random crop as well as
+a flip. Milestone~1 already planned a 30-epoch run so that both models could be trained on a
+laptop. We kept that length for both models rather than giving the baseline the longer paper
+schedule.
 
 \subsection{Baseline Reproduction}
-\todo{Confirm the baseline is reproduced and working; report its numbers.}
+The baseline is \texttt{CIFARResNet} with depth 56 (0.856\,M parameters, 125.75\,M MACs per
+image). It trains on the decoded JPEG RGB images. After 30 epochs the training accuracy is
+99.7\% and the validation accuracy is 86.5\%. On the test set, top-1 accuracy is 85.75\% and
+top-5 accuracy is 99.40\%.
 
-\subsection{Your Method}
-\todo{Status of your extension/contribution: what runs end-to-end, what doesn't yet.}
+\subsection{DCT Classifier}
+\texttt{DCTLateConcatResNet} takes luma $Y\in\mathbb{R}^{64\times4\times4}$ and chroma
+$C_b,C_r\in\mathbb{R}^{64\times2\times2}$, runs the two chroma maps through one shared branch,
+upsamples them to $4\times4$, and merges the branches before the remaining residual blocks.
+It has 0.787\,M parameters and 6.69\,M MACs per image. After 30 epochs the training accuracy
+is 99.1\% and the validation accuracy is 69.3\%. On the test set, top-1 accuracy is 67.87\%
+and top-5 accuracy is 96.81\%. The run is end to end: JPEG file to class label, with no pixel
+decoding on this path. The frequency-band ablation from the catalog is not done yet. It is
+the Milestone~3 task.
 
 \section{Preliminary Results}
 \label{sec:results}
-\todo{At least one quantitative table or rate-distortion/accuracy curve comparing your
-method (even partially trained) to the baseline, plus 2--3 qualitative examples.}
+Both models were trained and timed in one Colab run on 20 November 2026 (Tesla T4, Intel Xeon
+2.00\,GHz, 2 cores). The notebook with outputs is \texttt{runs/main\_20261120\_231432.ipynb}.
+Accuracy is measured on the 10{,}000 test images. Decode and inference times are the median of
+repeated runs, one image at a time, on that machine's CPU.
 
 \begin{table}[h]
 \centering
-\caption{Preliminary quantitative comparison.}
+\caption{Test comparison on the same JPEG files and the same CPU. Decode is JPEG$\to$RGB for
+the baseline and JPEG$\to$DCT for our model. End-to-end is decode plus inference.}
 \label{tab:prelim}
-\begin{tabular}{@{}lccc@{}}
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
 \toprule
-\textbf{Method} & \textbf{Metric 1} & \textbf{Metric 2} & \textbf{Notes} \\
+\textbf{Method} & \textbf{Top-1} & \textbf{Top-5} & \textbf{Params} & \textbf{MACs} & \textbf{Decode} & \textbf{End-to-end} \\
+ & (\%) & (\%) & (M) & (M) & ($\mu$s) & ($\mu$s) \\
 \midrule
-Baseline        & \todo{val} & \todo{val} & \todo{} \\
-Ours (partial)  & \todo{val} & \todo{val} & \todo{} \\
+RGB ResNet-56 & 85.75 & 99.40 & 0.856 & 125.75 & 443.0 & 10497.1 \\
+DCT late-concat & 67.87 & 96.81 & 0.787 & 6.69 & 518.0 & 3188.0 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
+The RGB model is the more accurate of the two, by 17.9 points of top-1 accuracy. The DCT
+model is the faster one: 3188\,$\mu$s against 10497\,$\mu$s end to end, about 3.3$\times$.
+Almost all of that gap is inference (2670\,$\mu$s against 10054\,$\mu$s). The two decode times
+are close, and on this run the DCT read is a little slower (518\,$\mu$s against 443\,$\mu$s).
+At CIFAR resolution the skipped inverse DCT does not dominate the decoder's per-call cost.
+The speedup we actually measure comes from starting the network at $4\times4$ instead of
+$32\times32$.
+
 \begin{figure}[h]
 \centering
-% \includegraphics[width=0.8\linewidth]{figures/preliminary_result.png}
-\caption{\todo{Describe what this figure actually shows -- not what you expected it to
-show. If the qualitative result is weaker or different than hoped, say so and explain
-your current hypothesis.}}
-\label{fig:prelim}
+\includegraphics[width=0.48\linewidth]{figures/rgb_curves.png}
+\includegraphics[width=0.48\linewidth]{figures/dct_curves.png}
+\caption{Train and validation loss and accuracy over 30 epochs. Left: RGB ResNet-56.
+Right: DCT model. In both runs the training accuracy goes to about 99\% while validation
+stops well below it. The DCT validation accuracy stays near 70\%.}
+\label{fig:curves}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.48\linewidth]{figures/rgb_cm.png}
+\includegraphics[width=0.48\linewidth]{figures/dct_cm.png}
+\caption{Test confusion matrices. Left: RGB ResNet-56. Right: DCT model. Both models miss
+cat, dog, and bird more than the vehicle classes. Per-class top-1 on the DCT model is 51.1\%
+for cat, 54.0\% for dog, and 59.1\% for bird, against 70.8\% to 78.0\% for airplane,
+automobile, ship, and truck. The RGB model has the same weak classes, at a higher level
+(cat 71.9\%, dog 77.5\%, bird 79.4\%).}
+\label{fig:cm}
+\end{figure}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/examples.png}
+\caption{Three test images on which the two models disagree. Each title is the true class,
+the RGB guess, and the DCT guess. The RGB model is correct on all three. The DCT model calls
+the ship an airplane, the frog a deer, and the automobile a truck.}
+\label{fig:examples}
 \end{figure}
 
 \section{Challenges \& Deviations from the M1 Plan}
 \label{sec:challenges}
-\todo{Be specific and honest. What did not work as planned? What did you change and
-why? This section is graded on candor and problem-solving, not on everything having
-gone smoothly.}
+The baseline does not reproduce the 6.97\% error (93.03\% top-1) reported by
+\citet{he2016deep}. That number is for the original CIFAR-10 pixels, with a random crop, a
+flip, and about 164 epochs. We train on JPEG quality 75, divide pixel values by 255, use a
+flip only, and stop at 30 epochs. 85.75\% is the accuracy of that shorter recipe, not a failed
+run of the paper's recipe.
+Giving the baseline the long schedule and leaving the DCT model at 30 epochs would make the
+accuracy comparison meaningless, so we did not do it.
+
+Both models overfit. Training accuracy is above 99\% and validation accuracy is 86.5\% (RGB)
+and 69.3\% (DCT). The DCT gap is larger. The $4\times4$ luma grid carries less spatial detail
+than a $32\times32$ image, and a crop is hard to apply to block coefficients, so we did not
+add one. The accuracy difference is a real result of this comparison. We report it as such.
+
+The paired CPU times were taken in the notebook cell that runs after DCT training and before
+RGB training, so the RGB network in that cell still has its initial weights. A convolution's
+runtime does not depend on the weight values. Accuracy uses the trained RGB checkpoint.
+
+The run is a single seed. A gap of 18 points is large enough that another seed will not
+reverse it. Differences of about one point would not mean anything from one run.
 
 \section{Updated Work Breakdown \& MVP Status}
 \label{sec:workbreakdown}
-\todo{State explicitly whether the M1 minimum-viable deliverable has been reached. If
-not, what is the revised plan to reach it before M3?}
+The Milestone~1 minimum deliverable is reached: both models are trained on the same JPEG
+files, and Table~\ref{tab:prelim} reports test accuracy, parameter count, MACs, and
+decode-plus-inference time.
 
 \begin{table}[h]
 \centering
@@ -100,15 +179,24 @@ not, what is the revised plan to reach it before M3?}
 \toprule
 \textbf{Milestone} & \textbf{Student A} & \textbf{Student B} & \textbf{Student C} \\
 \midrule
-M2 (Wk 6) -- completed & \todo{what was done} & \todo{what was done} & \todo{what was done} \\
-M3 (Wk 9) -- planned   & \todo{task} & \todo{task} & \todo{task} \\
+M2 -- done &
+RGB ResNet-56 trained. Test top-1 85.75\%. &
+DCT classifier trained. Test top-1 67.87\%. &
+Comparison table, curves, confusion matrices, and three test images from the Colab run. \\
+M3 -- planned &
+Final baseline numbers, including decode and inference time in the final table. &
+Final DCT checkpoint. &
+Full accuracy-versus-speed table and the DCT frequency-band ablation. \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \section{Next Steps}
 \label{sec:next}
-\todo{Concrete plan for Weeks 7--9.}
+For Milestone~3 we keep this training recipe and add the ablation: retrain the DCT model on
+the first $k$ coefficients of each block and record test accuracy against $k$. That is the
+catalog's question about which DCT bands matter. We will keep the Colab machine fixed when
+we retime the final models.
 
 \bibliographystyle{unsrtnat}
 \bibliography{references}
