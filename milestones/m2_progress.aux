@@ -1,0 +1,38 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{he2016deep}
+\citation{gueguen2018faster}
+\citation{he2016deep}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Recap}{1}{section.1}\protected@file@percent }
+\newlabel{sec:recap}{{1}{1}{Recap}{section.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {2}Implementation Status}{1}{section.2}\protected@file@percent }
+\newlabel{sec:status}{{2}{1}{Implementation Status}{section.2}{}}
+\citation{he2016deep}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Baseline Reproduction}{2}{subsection.2.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}DCT Classifier}{2}{subsection.2.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Preliminary Results}{2}{section.3}\protected@file@percent }
+\newlabel{sec:results}{{3}{2}{Preliminary Results}{section.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Test comparison on the same JPEG files and the same CPU. Decode is JPEG$\to $RGB for the baseline and JPEG$\to $DCT for our model. End-to-end is decode plus inference.}}{2}{table.caption.1}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{tab:prelim}{{1}{2}{Test comparison on the same JPEG files and the same CPU. Decode is JPEG$\to $RGB for the baseline and JPEG$\to $DCT for our model. End-to-end is decode plus inference}{table.caption.1}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Train and validation loss and accuracy over 30 epochs. Left: RGB ResNet-56. Right: DCT model. In both runs the training accuracy goes to about 99\% while validation stops well below it. The DCT validation accuracy stays near 70\%.}}{2}{figure.caption.2}\protected@file@percent }
+\newlabel{fig:curves}{{1}{2}{Train and validation loss and accuracy over 30 epochs. Left: RGB ResNet-56. Right: DCT model. In both runs the training accuracy goes to about 99\% while validation stops well below it. The DCT validation accuracy stays near 70\%}{figure.caption.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Test confusion matrices. Left: RGB ResNet-56. Right: DCT model. Both models miss cat, dog, and bird more than the vehicle classes. Per-class top-1 on the DCT model is 51.1\% for cat, 54.0\% for dog, and 59.1\% for bird, against 70.8\% to 78.0\% for airplane, automobile, ship, and truck. The RGB model has the same weak classes, at a higher level (cat 71.9\%, dog 77.5\%, bird 79.4\%).}}{3}{figure.caption.3}\protected@file@percent }
+\newlabel{fig:cm}{{2}{3}{Test confusion matrices. Left: RGB ResNet-56. Right: DCT model. Both models miss cat, dog, and bird more than the vehicle classes. Per-class top-1 on the DCT model is 51.1\% for cat, 54.0\% for dog, and 59.1\% for bird, against 70.8\% to 78.0\% for airplane, automobile, ship, and truck. The RGB model has the same weak classes, at a higher level (cat 71.9\%, dog 77.5\%, bird 79.4\%)}{figure.caption.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4}Challenges \& Deviations from the M1 Plan}{3}{section.4}\protected@file@percent }
+\newlabel{sec:challenges}{{4}{3}{Challenges \& Deviations from the M1 Plan}{section.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5}Updated Work Breakdown \& MVP Status}{3}{section.5}\protected@file@percent }
+\newlabel{sec:workbreakdown}{{5}{3}{Updated Work Breakdown \& MVP Status}{section.5}{}}
+\bibstyle{unsrtnat}
+\bibdata{references}
+\bibcite{he2016deep}{{1}{2016}{{He et~al.}}{{He, Zhang, Ren, and Sun}}}
+\bibcite{gueguen2018faster}{{2}{2018}{{Gueguen et~al.}}{{Gueguen, Sergeev, Kadlec, Liu, and Yosinski}}}
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Three test images on which the two models disagree. Each title is the true class, the RGB guess, and the DCT guess. The RGB model is correct on all three. The DCT model calls the ship an airplane, the frog a deer, and the automobile a truck.}}{4}{figure.caption.4}\protected@file@percent }
+\newlabel{fig:examples}{{3}{4}{Three test images on which the two models disagree. Each title is the true class, the RGB guess, and the DCT guess. The RGB model is correct on all three. The DCT model calls the ship an airplane, the frog a deer, and the automobile a truck}{figure.caption.4}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Updated milestone task allocation.}}{4}{table.caption.5}\protected@file@percent }
+\newlabel{tab:tasks}{{2}{4}{Updated milestone task allocation}{table.caption.5}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6}Next Steps}{4}{section.6}\protected@file@percent }
+\newlabel{sec:next}{{6}{4}{Next Steps}{section.6}{}}
+\gdef \@abspage@last{4}
