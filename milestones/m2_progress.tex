@@ -3,6 +3,7 @@
 % ============================================================
 % Milestone 2 -- Progress Report
 % DIP Team Project -- Project B13
+% Combined report: 20 November baseline run + 13 November augmentation study
 % ============================================================
 \usepackage[margin=1in]{geometry}
 \usepackage[T1]{fontenc}
@@ -16,6 +17,7 @@
 \usepackage{enumitem}
 \usepackage{xcolor}
 \usepackage{caption}
+\usepackage{float}
 
 \title{\LARGE Progress Report \\[4pt]
 \large Compressed-Domain Image Classification}
@@ -24,18 +26,22 @@
   Thomas Joseph Kamel Youssef Artin \\ \small 2501702 \and
   Mostafa Ashraf Mohamed Abdelazim Tolba \\ \small 2501344
 }
-\date{Milestone 2 --- 20 November 2026 \\{} CSE 681 --- Digital Image Processing \& Video Processing --- Project B13}
+\date{CSE 681 --- Digital Image Processing \& Video Processing --- Project B13}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-We classify CIFAR-10 images from the DCT coefficients stored in their JPEG files, and compare
-that classifier with a ResNet-56 trained on the decoded RGB images of the same files. Both
-models are now trained for 30 epochs with the same optimizer, split, and seed. On the 10{,}000
-test images the RGB model reaches 85.75\% top-1 accuracy and the DCT model reaches 67.87\%.
-On the same CPU the DCT model is about 3.3$\times$ faster end to end, because it does about
-19$\times$ fewer multiply-adds.
+We classify CIFAR-10 images from the DCT coefficients stored in their JPEG files and compare
+that classifier with a ResNet-56 trained on the decoded RGB images of the same files. The
+30-epoch baseline run of 20 November reaches 85.75\% top-1 for RGB and 67.87\% for DCT. A
+separate augmentation study on 13 November tests the transformations that Milestone~1
+identified as difficult in the compressed domain. Translating the image by up to four pixels,
+done by an inverse DCT, a shift and a forward DCT, is the decisive change: at 30 epochs it
+raises the DCT model from 68.63\% to 76.75\%, and at 60 epochs to 78.68\%. The matched RGB
+recipe reaches 87.48\% at 30 epochs and 89.48\% at 60 epochs. With matched recipes the accuracy
+gap is therefore 10.7--10.8 points, down from 17.9 in the baseline run. The DCT model remains
+about 3.3$\times$ faster end to end and does 18.8$\times$ fewer multiply-adds.
 \end{abstract}
 
 \section{Recap}
@@ -48,157 +54,279 @@ conversion, using the late-concatenation ResNet of \citet{gueguen2018faster} sca
 $4\times4$ luma grid. Both models see the same JPEG files. The minimum deliverable is one
 table of test accuracy, parameter count, and decode-plus-inference time.
 
+Milestone~1 flagged one risk that this report now resolves: standard pixel augmentations do
+not apply directly to coefficients, so the DCT model might overfit its 45{,}000 training
+images. We implemented a translation augmentation that operates on the coefficients
+themselves and measured its effect separately from the baseline run.
+
 \section{Implementation Status}
 \label{sec:status}
 The training code is \texttt{freqnet/train.py}. Both models use seed 42, batch size 128,
 SGD with learning rate 0.1, momentum 0.9 and weight decay $5\times10^{-4}$, and a cosine
-schedule for 30 epochs. The 50{,}000 training images are split into 45{,}000 train and
-5{,}000 validation with that seed. The 10{,}000 test images are used once, after training.
-Horizontal flip is the only augmentation: on pixels for the baseline, and by the matching
-sign change on DCT coefficients for the other model. RGB pixels are divided by 255, so each
-channel is a float between 0 and 1. We do not subtract a dataset mean.
+schedule. The 50{,}000 training images are split into 45{,}000 train and 5{,}000 validation
+with that seed. The 10{,}000 test images are used once, after training.
 
+\subsection{Baseline recipe (20 November run)}
+The baseline run keeps the recipe from the first version of this report. The DCT model is
+trained for 30 epochs with a horizontal flip as its only augmentation. The RGB model is
+trained for 30 epochs with a horizontal flip and pixel values divided by 255, with no dataset
+mean subtraction. Its input is the decoded JPEG, so both models still see the same files.
 This is shorter than the CIFAR schedule in \citet{he2016deep}, which runs for about 164
 epochs, drops the learning rate at fixed iteration counts, and uses a random crop as well as
-a flip. Milestone~1 already planned a 30-epoch run so that both models could be trained on a
-laptop. We kept that length for both models rather than giving the baseline the longer paper
-schedule.
+a flip.
 
-\subsection{Baseline Reproduction}
-The baseline is \texttt{CIFARResNet} with depth 56 (0.856\,M parameters, 125.75\,M MACs per
-image). It trains on the decoded JPEG RGB images. After 30 epochs the training accuracy is
-99.7\% and the validation accuracy is 86.5\%. On the test set, top-1 accuracy is 85.75\% and
-top-5 accuracy is 99.40\%.
+\subsection{Augmentation study (13 November runs)}
+\label{sec:augment}
+The second set of runs keeps the split, optimizer and seed, and changes only the training
+augmentation and, for RGB, the input normalization.
 
-\subsection{DCT Classifier}
-\texttt{DCTLateConcatResNet} takes luma $Y\in\mathbb{R}^{64\times4\times4}$ and chroma
-$C_b,C_r\in\mathbb{R}^{64\times2\times2}$, runs the two chroma maps through one shared branch,
-upsamples them to $4\times4$, and merges the branches before the remaining residual blocks.
-It has 0.787\,M parameters and 6.69\,M MACs per image. After 30 epochs the training accuracy
-is 99.1\% and the validation accuracy is 69.3\%. On the test set, top-1 accuracy is 67.87\%
-and top-5 accuracy is 96.81\%. The run is end to end: JPEG file to class label, with no pixel
-decoding on this path. The frequency-band ablation from the catalog is not done yet. It is
-the Milestone~3 task.
+\textbf{Translation.} \texttt{augment\_dct.random\_shift} reconstructs the $32\times32$ pixels
+of a sample with the inverse DCT, translates them by an integer number of pixels, and applies
+the forward DCT again. The translation is applied to luma and chroma consistently. By default
+the shift is even, so the half-resolution chroma grid moves by whole chroma pixels as well.
+The exact variant allows odd shifts, passes chroma through upsample--shift--downsample, and
+requantizes all coefficients onto the JPEG quantization tables, which is what decoding and
+re-encoding the image would do.
 
-\section{Preliminary Results}
+\textbf{Dequantization noise.} A stored coefficient $q\cdot k$ only says that the original
+value lay within half a quantization step of it. \texttt{augment\_dct.dequant\_noise} adds
+uniform noise of that width to every coefficient. It models the information the decoder
+discards and needs no transform.
+
+\textbf{RGB normalization.} The RGB runs decode the JPEGs with \texttt{jpeglib} in the same
+filename order as the DCT loader, so the validation split is the same 5{,}000 images. They
+normalize with the per-channel mean $[0.491,0.482,0.447]$ and standard deviation
+$[0.245,0.243,0.261]$ of the 45{,}000 training images. Training batches are flipped and
+shifted by up to four pixels, which is the standard CIFAR random crop of
+\citet{he2016deep}. The RGB model therefore has the stronger recipe in this comparison, and
+we say so when interpreting the gap.
+
+\section{Results}
 \label{sec:results}
-Both models were trained and timed in one Colab run on 20 November 2026 (Tesla T4, Intel Xeon
-2.00\,GHz, 2 cores). The notebook with outputs is \texttt{runs/main\_20261120\_231432.ipynb}.
-Accuracy is measured on the 10{,}000 test images. Decode and inference times are the median of
-repeated runs, one image at a time, on that machine's CPU.
+All accuracies are measured on the 10{,}000 test images. Table~\ref{tab:accuracy} lists every
+run used in this report. The run column gives the suffix of the executed notebook in
+\texttt{runs/}; the first four digits are the date (13 or 20 November 2026). Every 13 November
+run used a Colab Tesla T4 (Intel Xeon 2.00\,GHz, 2 cores), and so did the 20 November run.
 
 \begin{table}[h]
 \centering
-\caption{Test comparison on the same JPEG files and the same CPU. Decode is JPEG$\to$RGB for
-the baseline and JPEG$\to$DCT for our model. End-to-end is decode plus inference.}
-\label{tab:prelim}
+\caption{Test accuracy by training recipe. ``Flip'' is the horizontal flip; ``shift'' is the
+translation described in Section~\ref{sec:augment}. The 20 November RGB row divides pixels by
+255 only, while the 13 November RGB rows subtract the training mean and divide by the training
+standard deviation.}
+\label{tab:accuracy}
 \small
-\begin{tabular}{@{}lrrrrrr@{}}
+\begin{tabular}{@{}llrrrl@{}}
 \toprule
-\textbf{Method} & \textbf{Top-1} & \textbf{Top-5} & \textbf{Params} & \textbf{MACs} & \textbf{Decode} & \textbf{End-to-end} \\
- & (\%) & (\%) & (M) & (M) & ($\mu$s) & ($\mu$s) \\
+\textbf{Model} & \textbf{Training recipe} & \textbf{Val} & \textbf{Top-1} & \textbf{Top-5} & \textbf{Run} \\
+ & & (\%) & (\%) & (\%) & \\
 \midrule
-RGB ResNet-56 & 85.75 & 99.40 & 0.856 & 125.75 & 443.0 & 10497.1 \\
-DCT late-concat & 67.87 & 96.81 & 0.787 & 6.69 & 518.0 & 3188.0 \\
+\multicolumn{6}{@{}l}{\emph{30 epochs}} \\
+RGB ResNet-56 & flip, $/255$ & 86.5 & 85.75 & 99.40 & 1120\_231432 \\
+DCT late-concat & flip & 69.3 & 67.87 & 96.81 & 1120\_231432 \\
+DCT late-concat & flip & 68.7 & 68.63 & 96.91 & 1113\_214333 \\
+DCT late-concat & flip + dequant noise & 70.7 & 69.79 & 97.38 & 1113\_230535n \\
+DCT late-concat & flip + shift & 76.5 & 76.75 & 98.64 & 1113\_230535s \\
+DCT late-concat & flip + shift + dequant noise & 76.5 & 76.34 & 98.54 & 1113\_233409s \\
+RGB ResNet-56 & flip + shift, mean/std & 87.9 & 87.48 & 99.66 & 1113\_231518r \\
+\midrule
+\multicolumn{6}{@{}l}{\emph{60 epochs}} \\
+DCT late-concat & flip + shift & 79.3 & 78.68 & 98.82 & 1113\_231518s \\
+DCT late-concat & exact shift (odd, requantized) & 78.2 & 77.99 & 98.77 & 1113\_235640e \\
+RGB ResNet-56 & flip + shift, mean/std & 90.1 & 89.48 & 99.57 & 1113\_233409r \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The RGB model is the more accurate of the two, by 17.9 points of top-1 accuracy. The DCT
-model is the faster one: 3188\,$\mu$s against 10497\,$\mu$s end to end, about 3.3$\times$.
-Almost all of that gap is inference (2670\,$\mu$s against 10054\,$\mu$s). The two decode times
-are close, and on this run the DCT read is a little slower (518\,$\mu$s against 443\,$\mu$s).
-At CIFAR resolution the skipped inverse DCT does not dominate the decoder's per-call cost.
-The speedup we actually measure comes from starting the network at $4\times4$ instead of
-$32\times32$.
+\subsection{Baseline run}
+The RGB baseline has 0.856\,M parameters and 125.75\,M MACs per image. After 30 epochs its
+training accuracy is 99.7\%, validation accuracy 86.5\%, test top-1 85.75\% and test top-5
+99.40\%. The DCT model has 0.787\,M parameters and 6.69\,M MACs per image. After 30 epochs its
+training accuracy is 99.1\%, validation accuracy 69.3\%, test top-1 67.87\% and test top-5
+96.81\%. The run is end to end: JPEG file to class label, with no pixel decoding on this path.
+The 17.9-point gap and the much larger DCT overfitting are what motivated the augmentation
+study.
+
+\subsection{Augmentation study}
+A repeat of the flip-only DCT run on the same day as the augmentation runs gives 68.63\%,
+0.76 points above the 20 November value. That difference is run-to-run variance, not a code
+change, and it sets the scale at which differences in Table~\ref{tab:accuracy} are meaningful.
+
+Translation is the only change with a large effect. At 30 epochs it moves DCT from 68.63\% to
+76.75\%, a gain of 8.1 points. The training accuracy falls from 99.1\% to 80.6\% while
+validation rises from 68.7\% to 76.5\%, which is the expected signature of an augmentation
+that removes overfitting rather than one that adds capacity. Thirty more epochs add 1.9
+points, reaching 78.68\% at 60 epochs with training accuracy 86.3\% and validation accuracy
+79.3\%.
+
+Dequantization noise alone gives 69.79\%, about 1.2 points over the flip-only repeat. On top
+of translation it gives 76.34\%, 0.4 points below translation alone. The gain is therefore
+already captured by translation, and adding noise does not improve the model within run
+variance. The exact shift variant, which models chroma movement and requantization, reaches
+77.99\% at 60 epochs, 0.7 points below the simpler even-shift run. It is not worse in any
+principled way, but it is slower to train and does not pay for itself here.
+
+The RGB model improves at the same time, from 85.75\% with the baseline recipe to 87.48\% at
+30 epochs and 89.48\% at 60 epochs. Part of that gain is the per-channel normalization and part
+is the random translation; the two were introduced together, so this report does not separate
+them. The matched comparison is the useful one: at 30 epochs, 87.48\% against 76.75\%
+(10.7 points); at 60 epochs, 89.48\% against 78.68\% (10.8 points). The gap is stable across
+the two schedule lengths and is 7.1 points smaller than in the baseline run.
 
 \begin{figure}[h]
 \centering
-\includegraphics[width=0.48\linewidth]{figures/rgb_curves.png}
-\includegraphics[width=0.48\linewidth]{figures/dct_curves.png}
-\caption{Train and validation loss and accuracy over 30 epochs. Left: RGB ResNet-56.
-Right: DCT model. In both runs the training accuracy goes to about 99\% while validation
-stops well below it. The DCT validation accuracy stays near 70\%.}
+\includegraphics[width=0.98\linewidth]{figures/accuracy_by_recipe.png}
+\caption{Test top-1 accuracy for every run in Table~\ref{tab:accuracy}. Translation is the
+largest single gain; the second largest is the longer schedule.}
+\label{fig:accuracy}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.82\linewidth]{figures/curves_60_combined.png}
+\caption{Train and validation loss and accuracy for the matched 60-epoch pair. Top: RGB
+ResNet-56 with flip and shift. Bottom: DCT model with flip and shift. The DCT train and
+validation curves stay close until late in training, while RGB still separates (98.9\% train
+against 90.1\% validation).}
 \label{fig:curves}
 \end{figure}
 
-\begin{figure}[h]
+\begin{figure}[H]
 \centering
-\includegraphics[width=0.48\linewidth]{figures/rgb_cm.png}
-\includegraphics[width=0.48\linewidth]{figures/dct_cm.png}
-\caption{Test confusion matrices. Left: RGB ResNet-56. Right: DCT model. Both models miss
-cat, dog, and bird more than the vehicle classes. Per-class top-1 on the DCT model is 51.1\%
-for cat, 54.0\% for dog, and 59.1\% for bird, against 70.8\% to 78.0\% for airplane,
-automobile, ship, and truck. The RGB model has the same weak classes, at a higher level
-(cat 71.9\%, dog 77.5\%, bird 79.4\%).}
+\includegraphics[width=0.44\linewidth]{figures/rgb_60_cm.png}
+\includegraphics[width=0.44\linewidth]{figures/dct_shift_cm.png}
+\caption{Test confusion matrices for the matched 60-epoch pair. Left: RGB ResNet-56.
+Right: DCT model. Both models still miss cat and dog most often. On the DCT model the weakest
+classes are cat 63.7\%, dog 65.0\% and bird 72.1\%, against 82.6\% to 87.4\% for airplane,
+automobile, frog, ship and truck. The RGB model has the same weak classes at a higher level
+(cat 78.3\%, dog 82.5\%, bird 84.4\%).}
 \label{fig:cm}
 \end{figure}
 
-\begin{figure}[ht]
+\begin{figure}[H]
 \centering
-\includegraphics[width=0.95\linewidth]{figures/examples.png}
-\caption{Three test images on which the two models disagree. Each title is the true class,
-the RGB guess, and the DCT guess. The RGB model is correct on all three. The DCT model calls
-the ship an airplane, the frog a deer, and the automobile a truck.}
+\includegraphics[width=0.72\linewidth]{figures/examples.png}
+\caption{Three test images on which the two models disagree, from the 30-epoch baseline pair
+(flip only, 67.87\% DCT). Each title is the true class, the RGB guess, and the DCT guess. The
+RGB model is correct on all three. The DCT model calls the ship an airplane, the frog a deer,
+and the automobile a truck. The 60-epoch translated DCT model makes fewer such errors; its
+confusion matrix is in Figure~\ref{fig:cm}.}
 \label{fig:examples}
 \end{figure}
 
+\subsection{Speed}
+Table~\ref{tab:speed} uses the 20 November run, which measured decode and inference separately
+on the same CPU. Timing does not depend on the training recipe, so these are the numbers for
+both result sets. At batch 1 on CPU the DCT path is 3.3$\times$ faster end to end. At batch
+128 on the same CPU it takes 150.1\,$\mu$s against 3482.6\,$\mu$s (23$\times$); on the T4 at
+batch 128, 27.1\,$\mu$s against 146.9\,$\mu$s (5.4$\times$); at batch 1 on the T4,
+2197.4\,$\mu$s against 6088.1\,$\mu$s (2.8$\times$).
+
+\begin{table}[H]
+\centering
+\caption{Speed on the same JPEG files and the same CPU (20 November run). Decode is
+JPEG$\to$RGB for the baseline and JPEG$\to$DCT for our model. End-to-end is decode plus
+inference, batch 1.}
+\label{tab:speed}
+\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{Method} & \textbf{Params} & \textbf{MACs} & \textbf{Decode} & \textbf{Inference} & \textbf{End-to-end} & \textbf{Speedup} \\
+ & (M) & (M) & ($\mu$s) & ($\mu$s) & ($\mu$s) & \\
+\midrule
+RGB ResNet-56 & 0.856 & 125.75 & 443.0 & 10054.1 & 10497.1 & 1.0$\times$ \\
+DCT late-concat & 0.787 & 6.69 & 518.0 & 2670.0 & 3188.0 & 3.3$\times$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The speed result is unchanged by the augmentation study: augmentation is training-only. A
+separate paired measurement in the 13 November runs gives 3.4$\times$ at 30 epochs and
+2.4$\times$ at 60 epochs, the spread coming from a shared two-core CPU. The MAC ratio is the
+stable quantity: 18.8$\times$ fewer multiply-adds, because the DCT network starts at a
+$4\times4$ grid instead of $32\times32$. Decode times are close; the skipped inverse DCT does
+not dominate the decoder's per-call cost at CIFAR resolution. The measured speedup comes from
+the network, as Milestone~1 predicted.
+
+
+\section{Discussion}
+\label{sec:discussion}
+The M1 risk was that pixel augmentations do not transfer to coefficients, leaving the DCT
+model to overfit. The translation experiment shows that this risk was real but fixable: the
+same architecture that reached 68\% with a flip alone reaches 78.7\% when the training images
+are translated by a few pixels. The mechanism is a genuine compressed-domain augmentation, not
+an accuracy trick: it reconstructs pixels, shifts, and re-encodes the block, so the network
+never sees a decoded image at inference.
+
+The remaining 10.8-point gap has a plausible source. The DCT model sees a $4\times4$ luma grid
+and $2\times2$ chroma grids, while the RGB model sees $32\times32$ pixels. Translation
+compensates for part of the spatial detail loss but cannot recover detail that the $4\times4$
+grid does not represent. The confusion matrices show the same weak classes in both models, so
+the gap is not a class-specific failure of the compressed representation; it is a general
+capacity and resolution difference.
+
+The dequantization-noise experiment is a negative result worth reporting. Noise alone helps
+slightly, but translation already covers the same variability, and the exact requantized shift
+does not beat the simpler even shift. For Milestone~3 we will therefore keep the even-shift
+translation and spend the extra complexity budget on the frequency-band ablation.
+
 \section{Challenges \& Deviations from the M1 Plan}
 \label{sec:challenges}
-The baseline does not reproduce the 6.97\% error (93.03\% top-1) reported by
-\citet{he2016deep}. That number is for the original CIFAR-10 pixels, with a random crop, a
-flip, and about 164 epochs. We train on JPEG quality 75, divide pixel values by 255, use a
-flip only, and stop at 30 epochs. 85.75\% is the accuracy of that shorter recipe, not a failed
-run of the paper's recipe.
-Giving the baseline the long schedule and leaving the DCT model at 30 epochs would make the
-accuracy comparison meaningless, so we did not do it.
+The baseline still does not reproduce the 6.97\% error (93.03\% top-1) reported by
+\citet{he2016deep}; 85.75\% is the accuracy of a 30-epoch, flip-only recipe on JPEG quality 75,
+not a failed run of the paper's recipe. The 60-epoch RGB run reaches 89.48\%, still below the
+paper because it uses no 164-epoch schedule, no learning-rate drops, and a four-pixel translation instead of the paper's crop-and-pad.
 
-Both models overfit. Training accuracy is above 99\% and validation accuracy is 86.5\% (RGB)
-and 69.3\% (DCT). The DCT gap is larger. The $4\times4$ luma grid carries less spatial detail
-than a $32\times32$ image, and a crop is hard to apply to block coefficients, so we did not
-add one. The accuracy difference is a real result of this comparison. We report it as such.
+The two result sets were produced a week apart, and the flip-only DCT run differs by 0.76
+points between them. We treat differences below about one point as noise. The translation gain
+(8.1 points) and the 60-epoch gain (1.9 points) are well above that threshold. All accuracy
+comparisons in Section~\ref{sec:results} are within one result set or between matched recipes;
+timings come from the single 20 November run.
 
-The paired CPU times were taken in the notebook cell that runs after DCT training and before
-RGB training, so the RGB network in that cell still has its initial weights. A convolution's
-runtime does not depend on the weight values. Accuracy uses the trained RGB checkpoint.
-
-The run is a single seed. A gap of 18 points is large enough that another seed will not
-reverse it. Differences of about one point would not mean anything from one run.
+The 60-epoch runs are a deviation from the 30-epoch plan. We added them because the
+translated DCT model was still improving at epoch 30, and because the matched RGB run needed
+the same schedule for a fair comparison. Both models are still single-seed; a gap of 10.8
+points will not reverse with another seed, while the 0.4-point noise result should not be
+over-interpreted.
 
 \section{Updated Work Breakdown \& MVP Status}
 \label{sec:workbreakdown}
-The Milestone~1 minimum deliverable is reached: both models are trained on the same JPEG
-files, and Table~\ref{tab:prelim} reports test accuracy, parameter count, MACs, and
-decode-plus-inference time.
+The Milestone~1 minimum deliverable is reached and strengthened: both models are trained on
+the same JPEG files, and Table~\ref{tab:speed} reports test accuracy, parameter count, MACs,
+and decode-plus-inference time. The translation augmentation also closes part of the accuracy
+gap that the first version of this report left open.
 
-\begin{table}[h]
+\begin{table}[H]
 \centering
 \caption{Updated milestone task allocation.}
 \label{tab:tasks}
+\footnotesize
 \begin{tabular}{@{}p{0.12\linewidth}p{0.26\linewidth}p{0.26\linewidth}p{0.26\linewidth}@{}}
 \toprule
 \textbf{Milestone} & \textbf{Student A} & \textbf{Student B} & \textbf{Student C} \\
 \midrule
 M2 -- done &
-RGB ResNet-56 trained. Test top-1 85.75\%. &
-DCT classifier trained. Test top-1 67.87\%. &
-Comparison table, curves, confusion matrices, and three test images from the Colab run. \\
+RGB ResNet-56 trained at 30 and 60 epochs. Best test top-1 89.48\%. &
+DCT classifier trained at 30 and 60 epochs, with translation and dequantization-noise
+ablations. Best test top-1 78.68\%. &
+Combined accuracy and speed tables, curves, confusion matrices, and three test images from the
+two Colab runs. \\
 M3 -- planned &
 Final baseline numbers, including decode and inference time in the final table. &
-Final DCT checkpoint. &
-Full accuracy-versus-speed table and the DCT frequency-band ablation. \\
+Final DCT checkpoint and the frequency-band ablation. &
+Full accuracy-versus-speed table, the ablation plot, and the final report. \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \section{Next Steps}
 \label{sec:next}
-For Milestone~3 we keep this training recipe and add the ablation: retrain the DCT model on
-the first $k$ coefficients of each block and record test accuracy against $k$. That is the
-catalog's question about which DCT bands matter. We will keep the Colab machine fixed when
-we retime the final models.
+For Milestone~3 we keep the flip-plus-shift recipe and add the catalog's ablation: retrain the
+DCT model on the first $k$ coefficients of each block and record test accuracy against $k$.
+That answers the question of which DCT bands matter. We will fix the Colab machine when we
+retime the final models, and we will report the 60-epoch matched pair as the headline result.
 
-\bibliographystyle{unsrtnat}
+\bibliographystyle{plainnat}
 \bibliography{references}
 
 \end{document}

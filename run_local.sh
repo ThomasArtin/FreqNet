@@ -9,7 +9,8 @@
 #   ./run_local.sh
 #
 # Notes:
-#   - each cell and its printed output is shown here while it runs
+#   - each cell and its printed output is shown here while it runs (progress bars are off, a log
+#     can't redraw them, so each epoch shows as one summary line)
 #   - if a cell fails, the run is still saved with the error in it
 
 set -euo pipefail
@@ -19,6 +20,6 @@ OUT="runs/main_$(date +%Y%m%d_%H%M%S).ipynb"
 mkdir -p runs
 
 status=0
-.venv/bin/papermill main.ipynb "$OUT" -k python3 --log-output --no-progress-bar || status=$?
+TQDM_DISABLE=1 .venv/bin/papermill main.ipynb "$OUT" -k python3 --log-output --no-progress-bar || status=$?
 echo "saved $OUT"
 exit $status

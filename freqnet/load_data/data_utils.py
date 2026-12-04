@@ -3,6 +3,8 @@ import json
 
 import shutil
 
+import jpeglib
+import numpy as np
 import PIL
 from PIL import Image
 from tqdm import tqdm
@@ -99,3 +101,16 @@ def build_jpeg_dataset(quality=config.JPEG_QUALITY, force=False):
         print("ERROR: check the counts (use force=True to rebuild)")
 
     return out_dir
+
+
+def load_rgb(split, quality=config.JPEG_QUALITY):
+    # for the RGB baseline: decodes the jpegs with jpeglib, in the same order and with
+    # the same labels as load_dct, so both models get the same train/val split
+    split_dir = config.get_jpeg_dir(quality) / split
+    files = sorted(split_dir.rglob("*.jpg"), key=lambda p: int(p.stem))
+    class_names = sorted(d.name for d in split_dir.iterdir() if d.is_dir())
+    return {
+        "images": np.stack([jpeglib.read_spatial(str(p)).spatial for p in tqdm(files, desc=split)]),
+        "labels": np.array([class_names.index(p.parent.name) for p in files], dtype=np.int64),
+        "class_names": np.array(class_names),
+    }

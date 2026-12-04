@@ -62,8 +62,12 @@ Data settings (dataset revision, JPEG quality, subsampling, seed) live in
 ## Usage
 
 `main.ipynb` builds and checks the data, visualizes originals vs JPEG and the DCT
-representation, and plots model cost and architecture diagrams. Its first cell adds
-`freqnet/load_data` to the import path; restart the kernel after changing a module.
+representation, plots model cost and architecture diagrams, and trains the 30-epoch RGB and
+DCT baseline models. The augmentation runs used for the M2 report are separate notebooks:
+`main_rgb.ipynb` and `main_rgb_60.ipynb` for the RGB baseline with flip, shift and mean/std
+normalization, and `main_shift*.ipynb` for the DCT translation and dequantization-noise
+variants. Every notebook's first cell adds `freqnet/load_data` to the import path; restart the
+kernel after changing a module.
 
 ## Repository layout
 
@@ -75,6 +79,11 @@ representation, and plots model cost and architecture diagrams. Its first cell a
 | `freqnet/load_data/prepare_*.py` | command-line entry points |
 | `freqnet/cifar_resnet.py` | RGB baseline, `CIFARResNet` |
 | `freqnet/dct_late_concat_resnet.py` | DCT model, `DCTLateConcatResNet` |
+| `freqnet/rgb_data.py` | RGB loader and `HorizontalFlip` |
+| `freqnet/augment_dct.py` | DCT flip, translation, requantization and dequantization noise |
+| `freqnet/augment_rgb.py` | pixel flip and translation |
+| `freqnet/train.py` | training loop, datasets, split and loaders |
+| `freqnet/metrics.py` | accuracy, confusion matrix, decode and inference timing |
 | `freqnet/layers.py` | shared `conv3x3` and `ResidualBlock` |
 | `freqnet/utils.py` | `count_parameters`, `count_macs`, `summarize` |
 | `freqnet/viz.py` | `plot_architectures` |
@@ -87,7 +96,8 @@ python -m pytest freqnet/load_data
 
 ## Status
 
-Data pipeline and both models are in place. Remaining: RGB baseline and DCT training runs, the
-accuracy vs speed comparison, and the DCT band ablation.
+M2 is complete: both models are trained, the accuracy and speed comparison is in
+`milestones/m2_progress.tex`, and the augmentation study is in the runs it cites. Remaining for
+M3: the DCT frequency-band ablation and the final report.
 
 `data/` and `.venv/` are generated locally and not committed.
