@@ -96,8 +96,8 @@ python -m pytest freqnet/load_data
 
 ## Status
 
-M2 is complete: both models are trained, the accuracy and speed comparison is in
-`milestones/m2_progress.tex`, and the augmentation study is in the runs it cites. Remaining for
-M3: the DCT frequency-band ablation and the final report.
+M2 is complete: both models are trained with the matched 60-epoch recipe, and the accuracy and
+speed comparison is in `milestones/m2_progress.tex`. Remaining for M3: the DCT
+frequency-band ablation and the final report.
 
 `data/` and `.venv/` are generated locally and not committed.
