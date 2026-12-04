@@ -30,6 +30,14 @@ def read_dct(path):
     return to_64(y), to_64(cb), to_64(cr)
 
 
+def read_quant_tables(path):
+    # the luma and chroma quantization tables of a jpeg, 64 values each in the same order as read_dct
+    # (all our jpegs use the same quality, so one file is enough)
+    im = jpeglib.read_dct(str(path))
+    t = im.quant_tbl_no
+    return im.qt[t[0]].reshape(64).astype(np.float32), im.qt[t[1]].reshape(64).astype(np.float32)
+
+
 def dct_matrix():
     # 8x8 DCT matrix (same DCT that JPEG uses)
     c = np.zeros((8, 8))
