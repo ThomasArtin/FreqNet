@@ -424,8 +424,8 @@ LaTeX Font Info:    Trying to load font information for U+msb on input line 32.
  (umsb.fd
 File: umsb.fd 2013/01/14 v3.01 AMS symbols B
 )
-LaTeX Font Info:    Trying to load font information for T1+lmtt on input line 5
-4.
+LaTeX Font Info:    Trying to load font information for T1+lmtt on input line 4
+6.
  (t1lmtt.fd
 File: t1lmtt.fd 2015/05/01 v1.6.1 Font defs for Latin Modern
 ) [1
@@ -438,13 +438,25 @@ File: figures/rgb_60_cm.png Graphic file (type bmp)
 <figures/rgb_60_cm.png>
 File: figures/dct_shift_cm.png Graphic file (type bmp)
 <figures/dct_shift_cm.png>
- [3]
-Underfull \hbox (badness 1515) in paragraph at lines 169--169
+File: figures/dct_demo.png Graphic file (type bmp)
+<figures/dct_demo.png>
+ [3] [4]
+Underfull \hbox (badness 1515) in paragraph at lines 205--205
 []\T1/lmr/m/n/9 Final base-line num-bers, in-
  []
 
-(m2_progress.bbl) [4] (m2_progress.aux)
+
+Underfull \hbox (badness 2600) in paragraph at lines 206--206
+[]\T1/lmr/m/n/9 Final DCT check-point and
+ []
+
+
+Underfull \hbox (badness 1701) in paragraph at lines 206--206
+\T1/lmr/m/n/9 the re-train-ing runs for the
+ []
+
+(m2_progress.bbl) [5] (m2_progress.aux)
 Package rerunfilecheck Info: File `m2_progress.out' has not changed.
-(rerunfilecheck)             Checksum: 51D8639C35868C7F5ABE63FF7C05AB47;1105.
+(rerunfilecheck)             Checksum: 0E00A0BF6C7240756CC0FE837D979EB1;1398.
  )
-Output written on m2_progress.xdv (4 pages, 17448 bytes).
+Output written on m2_progress.xdv (5 pages, 22880 bytes).
