@@ -337,15 +337,48 @@ the merge is the same for every $k$. Each $k$ was trained once, with one seed.
 
 \section{Discussion \& Limitations}
 \label{sec:discussion}
-\todo{What worked, what didn't, and why (to the best of your understanding). Be
-explicit about limitations -- scope, dataset size, compute budget, anything that would
-change if this were scaled up. A paper that honestly analyzes its limitations is
-graded higher than one that overclaims.}
+\textbf{What worked.} The full pipeline works: the DCT model goes from the JPEG file to
+the class label without decoding to pixels. It is 3.3$\times$ faster end to end than
+the RGB baseline and needs 18.8$\times$ fewer MACs. The ablation gives a clear answer
+too: 36 of the 64 coefficients per block are almost enough (78.32\% against 78.88\%),
+and the first 10 already reach 74.2\%.
+
+\textbf{What did not work as hoped.} The DCT model is 10.8 top-1 points below the
+baseline. This is not a training problem: as reported in Milestone 2, the DCT model
+overfits less than the RGB model (train--validation gap of 7.0 points against 8.8).
+The cause is the input. A $32\times32$ image gives only a $4\times4$ grid of blocks,
+so the network sees 16 positions where the RGB network sees 1{,}024. The detail inside
+each block is still in the 64 coefficients, but there are few positions to work with.
+Also, reading the coefficients is not faster than decoding at this image size
+(518\,$\mu$s against 443\,$\mu$s), so all of the speed gain comes from the smaller
+network and none from the decoder.
+
+\textbf{Limitations.}
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+  \item We used one seed only, for the main runs and for every $k$ in the ablation, so
+        we have no error bars. Differences of a few tenths of a point, such as 78.32\%
+        against 78.88\%, are within the noise we saw between two runs of the same model
+        (78.68\% and 78.88\%).
+  \item One dataset with very small images, and one JPEG setting (quality 75, 4:2:0).
+        The result may be different on larger images or at another quality.
+  \item 60 epochs with a cosine schedule, not the longer schedule of
+        \citet{he2016deep}, so both models are below what a longer training could give.
+  \item 78.68\% is the best of three DCT augmentation variants compared on the test
+        split (Section~\ref{sec:setup}).
+  \item The timings are the ones measured for Milestone 2. We did not time the models
+        again for this report, and we did not time the ablation models.
+\end{itemize}
 
 \section{Conclusion}
 \label{sec:conclusion}
-\todo{2--4 sentences: what you built, what you found, what you would do next with more
-time/compute.}
+We built a pipeline that classifies CIFAR-10 images directly from the DCT coefficients
+stored in their JPEG files, and compared it with a ResNet-56 on the decoded pixels of
+the same files. The DCT model is 3.3$\times$ faster and much cheaper, but 10.8 top-1
+points less accurate (78.68\% against 89.48\%), and the low-frequency coefficients
+carry most of what it uses. With more time we would repeat the comparison on larger
+images, where the block grid is bigger and where our Milestone 1 measurements show
+that reading the coefficients becomes faster than a full decode (1.29$\times$ on
+Imagenette at native resolution), and we would use several seeds and JPEG qualities.
 
 \section*{Individual Contributions}
 \label{sec:contributions}
