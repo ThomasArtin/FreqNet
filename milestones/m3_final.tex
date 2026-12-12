@@ -311,17 +311,17 @@ before the model drops the ones it does not use.
 \caption{Frequency-band ablation: test accuracy of the DCT model when it keeps only the
 first $k$ zigzag coefficients of each block.}
 \label{tab:ablation}
-\begin{tabular}{@{}rcccc@{}}
+\begin{tabular}{@{}rcc@{}}
 \toprule
-$k$ & Top-1 (\%) & Top-5 (\%) & Params (M) & MACs (M) \\
+$k$ & Top-1 (\%) & Top-5 (\%) \\
 \midrule
-1  & 48.57 & 91.40 & 0.723 & 5.23 \\
-3  & 64.06 & 96.41 & 0.725 & 5.28 \\
-6  & 70.13 & 97.43 & 0.728 & 5.35 \\
-10 & 74.20 & 98.21 & 0.733 & 5.44 \\
-21 & 77.28 & 98.51 & 0.744 & 5.70 \\
-36 & 78.32 & 98.81 & 0.759 & 6.04 \\
-64 & 78.88 & 98.81 & 0.787 & 6.69 \\
+1  & 48.57 & 91.40 \\
+3  & 64.06 & 96.41 \\
+6  & 70.13 & 97.43 \\
+10 & 74.20 & 98.21 \\
+21 & 77.28 & 98.51 \\
+36 & 78.32 & 98.81 \\
+64 & 78.88 & 98.81 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -331,9 +331,7 @@ frequencies. The DC value alone ($k=1$, the mean of each block) already gives 48
 far above the 10\% of a random guess. The first 10 coefficients reach 74.2\%. After
 that the gain is small: going from 36 to 64 coefficients adds only 0.6 points. The
 $k=64$ model in this run reaches 78.88\%, 0.2 points above the 78.68\% of our main DCT
-run, which we see as normal run-to-run noise. Fewer coefficients only shrink the first
-layers, so the cost changes little (5.23M to 6.69M MACs); the size of the network after
-the merge is the same for every $k$. Each $k$ was trained once, with one seed.
+run, which we see as normal run-to-run noise. Each $k$ was trained once, with one seed.
 
 \section{Discussion \& Limitations}
 \label{sec:discussion}
@@ -392,17 +390,8 @@ Imagenette at native resolution), and we would use several seeds and JPEG qualit
   \item \textbf{Mostafa Ashraf (Student C, evaluation):} the accuracy and speed
         comparison protocol, and the comparison table, curves and confusion matrices.
 \end{itemize}
-\todo{Team: add who did the band ablation, the timing runs, the final table and each
-remaining report section, as it really happened, and keep it consistent with the
-peer-evaluation form.}
 
 \bibliographystyle{unsrtnat}
 \bibliography{references}
-
-\appendix
-\section{Additional Results}
-\label{sec:appendix}
-\todo{Optional: extra qualitative examples, full hyperparameter tables, or results
-that did not fit in the main body.}
 
 \end{document}
