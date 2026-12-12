@@ -27,21 +27,56 @@
   Thomas Joseph Kamel Youssef Artin \\ \small 2501702 \and
   Mostafa Ashraf Mohamed Abdelazim Tolba \\ \small 2501344
 }
-\date{Milestone 3 --- \todo{Date} \\{} CSE 681 --- Digital Image Processing \& Video Processing --- Project B13}
+\date{Milestone 3 --- December 2026 \\{} CSE 681 --- Digital Image Processing \& Video Processing --- Project B13}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-\todo{150--250 words. Problem, approach, dataset, headline quantitative result vs.
-the stated baseline/SOTA reference, and one-sentence takeaway. Write this last.}
+JPEG files already store images as DCT coefficients, so decoding them to pixels before
+classification is extra work. We test whether a network can classify CIFAR-10 images
+directly from these coefficients, and what this costs in accuracy. We save CIFAR-10 as
+JPEG (quality 75, 4:2:0) and train two models on the same files with the same 60-epoch
+recipe: a ResNet-56 on the decoded RGB pixels, and a late-concatenation DCT model that
+reads the luma and chroma coefficients without decoding. On the 10{,}000 test images the
+RGB baseline reaches 89.48\% top-1 and the DCT model 78.68\%, a gap of 10.8 points. On
+the same CPU the DCT model is 3.3$\times$ faster from file to prediction and needs
+18.8$\times$ fewer multiply-adds. A frequency-band ablation shows that the low
+frequencies carry most of the information: with only the first 10 of the 64
+coefficients per block the DCT model still reaches 74.2\%, and going from 36 to 64
+coefficients adds only 0.6 points. At this image size the DCT input is a $4\times4$
+grid of blocks, which gives a clear speed gain but loses spatial detail.
 \end{abstract}
 
 \section{Introduction}
 \label{sec:intro}
-\todo{What problem, why it matters, what you did, and a one-paragraph summary of your
-findings (reviewers should be able to read the intro and abstract alone and know what
-you found).}
+Most images are stored as JPEG. A JPEG file does not store pixels. It stores the
+quantized DCT coefficients of $8\times8$ blocks. A normal image classifier first
+decodes the file back to RGB pixels and then runs a network on them. If the network
+can read the coefficients directly, the inverse DCT is skipped and the input is already
+8 times smaller in each direction, so the network can be much cheaper.
+\citet{gueguen2018faster} showed that this works on ImageNet.
+
+In this project we ask the same question at a small scale: can we classify CIFAR-10
+images directly from their JPEG DCT coefficients, and how do accuracy and speed compare
+with a standard RGB model? To keep the comparison fair, both models read the same JPEG
+files (quality 75, 4:2:0), use the same train/validation split and the same training
+recipe, and are tested on the same 10{,}000 images.
+
+What we did:
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+  \item a data pipeline that writes CIFAR-10 as JPEG and extracts the DCT coefficients
+        of every image (Section~\ref{sec:setup});
+  \item an RGB ResNet-56 baseline trained on the decoded images;
+  \item a DCT model with separate luma and chroma paths (Section~\ref{sec:method});
+  \item a comparison of accuracy, model cost and time per image, and an ablation on
+        which DCT coefficients matter (Section~\ref{sec:results}).
+\end{itemize}
+
+\textbf{Summary of results.} The DCT model is 3.3$\times$ faster end to end and needs
+18.8$\times$ fewer multiply-adds, but it is 10.8 top-1 points less accurate than the
+RGB baseline (78.68\% against 89.48\%). The ablation shows that the first 10
+low-frequency coefficients of each block are enough to reach 74.2\%.
 
 \section{Related Work}
 \label{sec:related}
@@ -74,8 +109,8 @@ from what is reported on ImageNet.
 \label{sec:method}
 \textbf{Input.} We do not decode the JPEG to pixels. For each image we read the DCT
 coefficients from the file and multiply them by the quantization table. This gives
-three inputs: luma $Y$ with shape $64\times4\times4$ and chroma $C_b$, $C_r$ with shape
-$64\times2\times2$ each. The 64 channels are the 64 coefficients of one $8\times8$
+three inputs: luma $Y\in\mathbb{R}^{64\times4\times4}$ and chroma
+$C_b, C_r\in\mathbb{R}^{64\times2\times2}$. The 64 channels are the 64 coefficients of one $8\times8$
 block, and the $4\times4$ (or $2\times2$) grid is the position of the block in the
 image.
 
@@ -83,22 +118,24 @@ image.
 concatenation design of \citet{gueguen2018faster}, scaled down to CIFAR
 (Figure~\ref{fig:arch}). It has three steps:
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
-  \item \emph{Separate paths.} The luma input goes through batch normalization, two
-        $3\times3$ convolutions (each with batch normalization and ReLU) and one
-        residual block, and comes out with 64 channels. Each chroma input is
-        normalized, upsampled from $2\times2$ to $4\times4$ with nearest-neighbour
-        interpolation, and passed through one $3\times3$ convolution with 48 output
-        channels. $C_b$ and $C_r$ share the same chroma weights.
+  \item \emph{Separate branches.} Each input first gets per-coefficient batch
+        normalization, because DC and high-frequency coefficients differ in scale by
+        orders of magnitude. The luma branch is two $3\times3$ convolutions (each with
+        batch normalization and ReLU) and one residual block, with 64 channels. The
+        chroma branch is shared by $C_b$ and $C_r$: the map is upsampled from
+        $2\times2$ to $4\times4$ (nearest neighbour) and goes through one $3\times3$
+        convolution with 48 channels.
   \item \emph{Merge.} The three outputs are concatenated ($64+48+48=160$ channels) and
         a $1\times1$ convolution reduces them to 64 channels.
-  \item \emph{Trunk and classifier.} Three residual blocks follow. The second one has
-        stride 2 and 128 channels, so the grid becomes $2\times2$. Global average
-        pooling and one linear layer give the 10 class scores.
+  \item \emph{Trunk and classifier.} Three residual blocks follow; a stride of 2
+        brings the grid to $2\times2$ with 128 channels. Global average pooling and a
+        linear classifier give the 10 class scores.
 \end{enumerate}
 A residual block is two $3\times3$ convolutions with batch normalization, and its input
-is added back to its output \citep{he2016deep}. The model has 0.787\,M parameters and
-6.69\,M multiply-adds per image. It needs far fewer multiply-adds than the baseline
-because it starts on a $4\times4$ grid, not on $32\times32$ pixels.
+is added back to its output \citep{he2016deep}. No inverse DCT or color conversion is
+performed. The model has 0.787\,M parameters and 6.69\,M MACs per image, against
+0.856\,M parameters and 125.75\,M MACs for ResNet-56; the reduction comes from starting
+at $4\times4$ spatial resolution instead of $32\times32$.
 
 \textbf{Training.} The loss is cross-entropy. The recipe is the same as for the RGB
 baseline (Section~\ref{sec:setup}): 60 epochs, batch size 128, SGD with learning rate
@@ -125,12 +162,13 @@ merged after the chroma is upsampled to $4\times4$.}
 \label{sec:setup}
 
 \subsection{Dataset}
-We use CIFAR-10~\cite{krizhevsky2009learning}: 60,000 colour images of size
-$32\times32$ in 10 classes. We use the full dataset with its standard split, 50,000
-training images and 10,000 test images. We download it from Hugging Face
+We use CIFAR-10 \citep{krizhevsky2009learning}: 60{,}000 color images of size
+$32\times32$ in 10 classes. We use the full dataset with its standard split, 50{,}000
+training images and 10{,}000 test images. We download it from Hugging Face
 (\texttt{uoft-cs/cifar10}) and fix the dataset revision in \texttt{config.py}, so
-everyone in the team gets exactly the same files. The dataset card on Hugging Face
-lists the license as ``unknown''; we use the data only for this course project.
+everyone in the team gets exactly the same files. CIFAR-10 is freely available for
+research use, as stated in Milestone 1; the dataset card on Hugging Face lists the
+license field as ``unknown'', and we use the data only for this course project.
 
 \textbf{Preprocessing.} CIFAR-10 is not stored as JPEG, so we save every image once
 as a JPEG file with quality 75 and 4:2:0 chroma subsampling, using Pillow. These JPEG
@@ -141,24 +179,27 @@ $4\times4\times64$ values for Y and $2\times2\times64$ values for each of Cb and
 Both models start from the same files, so both have the same JPEG loss and the only
 difference between them is the input representation.
 
-\textbf{Split.} From the 50,000 training images we take 5,000 at random as a
-validation set (seed 42) and train on the other 45,000. The 10,000 test images are
+\textbf{Split.} From the 50{,}000 training images we take 5{,}000 at random as a
+validation set (seed 42) and train on the other 45{,}000. The 10{,}000 test images are
 kept separate from training.
 
-\textbf{Rebuilding the data.} The data folder is not part of the repository. Two
+\textbf{Rebuilding the data.} The code is at
+\url{https://github.com/ThomasArtin/FreqNet}. The data folder is not part of the
+repository. Two
 commands build it from scratch. The first, \texttt{prepare\_data.py}, downloads the
 images and writes the JPEG files. The second, \texttt{prepare\_dct.py}, extracts the
 DCT coefficients.
 To check the extraction, we rebuild the Y channel from the stored coefficients and
-compare it with the normally decoded image. Over 1,000 test images the mean absolute
-difference is 0.63 gray levels, as reported in Milestone 1. The second script repeats
+compare it with the normally decoded image. Over 1{,}000 test images the mean absolute
+difference is 0.63 grey levels, as reported in Milestone 1. The second script repeats
 this check on one image every time it runs.
 
 \subsection{Baseline(s)}
-Our baseline is the CIFAR ResNet-56 of He et al.~\cite{he2016deep} (0.856\,M
-parameters, 125.75\,M multiply-adds). It reads the same JPEG files as the DCT model,
-decodes them to RGB pixels, and normalizes them with the mean and standard deviation
-of the training set.
+Our baseline is the CIFAR ResNet-56 of \citet{he2016deep} (0.856\,M
+parameters, 125.75\,M MACs per image). It reads the same JPEG files as the DCT model,
+decodes them to RGB pixels with \texttt{jpeglib}, and normalizes each channel with the
+mean $[0.491,0.482,0.447]$ and standard deviation $[0.245,0.243,0.261]$ of the 45{,}000
+training images.
 
 \textbf{Training.} 60 epochs, batch size 128, SGD with learning rate 0.1, momentum
 0.9, weight decay $5\times10^{-4}$ and a cosine schedule, seed 42. Augmentation is a
@@ -176,7 +217,7 @@ DCT model, so the comparison shows the effect of the input representation and no
 the training length.
 
 \subsection{Metrics \& Protocol}
-\textbf{Accuracy.} We report top-1 and top-5 accuracy on the 10,000 test images:
+\textbf{Accuracy.} We report top-1 and top-5 accuracy on the 10{,}000 test images:
 \[
 \mathrm{Accuracy}(\%)=100\,\frac{\text{correct predictions}}{\text{evaluated images}}.
 \]
@@ -194,10 +235,14 @@ size 1; we take the median of 50 passes after five warm-up passes. \emph{End-to-
 decode plus inference. Both models are timed in the same run on the same machine.
 
 \textbf{Fair comparison.} Both models read the same JPEG files, use the same
-train/validation split (45,000 and 5,000 images) and the same training recipe, and are tested on the
-same 10,000 test images. Normalization statistics come from the training images only.
-The test set is used once, after training. Each model is trained once with seed 42, so
-we cannot report a standard deviation.
+train/validation split (45{,}000 and 5{,}000 images) and the same training recipe, and are tested on the
+same 10{,}000 test images. Normalization statistics come from the training images only.
+We evaluate the reported models on the 10{,}000 test images once, after training. Each
+model is trained once with seed 42, so we cannot report a standard deviation. As
+stated in Milestone 2, we also tried two other DCT augmentation variants and compared
+them on the same test split, so 78.68\% is the best of three and not a single held-out
+result; the 5{,}000-image validation split, which we did not use for that comparison,
+gives 79.3\% for the same model.
 
 \section{Results}
 \label{sec:results}
@@ -222,9 +267,9 @@ DCT late-concat (ours) & 78.68 & 98.82 & 0.787 & 6.69 & 518.0 & 3188.0 & 3.3$\ti
 \end{table}
 
 Table~\ref{tab:main} gives the main result. The accuracy numbers are from the 60-epoch
-Colab runs. The timings are from one Colab run on the Tesla T4 host CPU (Intel Xeon
-2.00\,GHz, 2 cores), the same numbers as in our Milestone 2 report; timing does not
-depend on the trained weights.
+Colab runs of 13 November. The timings are from the 20 November run on the same CPU
+(Tesla T4 host, Intel Xeon 2.00\,GHz, 2 cores), as in our Milestone 2 report; timing
+does not depend on the trained weights.
 
 \textbf{Accuracy.} The RGB baseline is 10.8 top-1 points better than the DCT model
 (89.48\% against 78.68\%). In top-5 the two are close (99.57\% against 98.82\%).
@@ -245,7 +290,7 @@ DCT model is best on airplane, automobile, frog, ship and truck (82.6\% to 87.4\
 \centering
 \includegraphics[width=0.48\linewidth]{figures/rgb_60_cm.png}
 \includegraphics[width=0.48\linewidth]{figures/dct_shift_cm.png}
-\caption{Test confusion matrices on the 10,000 test images (rows: true class, columns:
+\caption{Test confusion matrices on the 10{,}000 test images (rows: true class, columns:
 predicted class). Left: RGB ResNet-56. Right: DCT model. Values off the diagonal are
 mistakes. Cat and dog are the weakest classes of both models.}
 \label{fig:qual}
@@ -304,8 +349,19 @@ time/compute.}
 
 \section*{Individual Contributions}
 \label{sec:contributions}
-\todo{One sentence per student stating their primary contributions, consistent with
-the peer-evaluation form submitted separately.}
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+  \item \textbf{Ahmed Hossam (Student A, data and baseline):} the CIFAR-10 to JPEG
+        pipeline, the DCT extraction and its checks, the RGB ResNet-56 baseline, and
+        the Dataset, Baseline and Related Work sections.
+  \item \textbf{Thomas Joseph (Student B, model):} the design and code of the DCT
+        late-concatenation model, the training loop, the DCT-domain augmentations and
+        the 60-epoch DCT classifier.
+  \item \textbf{Mostafa Ashraf (Student C, evaluation):} the accuracy and speed
+        comparison protocol, and the comparison table, curves and confusion matrices.
+\end{itemize}
+\todo{Team: add who did the band ablation, the timing runs, the final table and each
+remaining report section, as it really happened, and keep it consistent with the
+peer-evaluation form.}
 
 \bibliographystyle{unsrtnat}
 \bibliography{references}
