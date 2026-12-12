@@ -66,7 +66,9 @@ representation, plots model cost and architecture diagrams, and trains the 30-ep
 DCT baseline models. The augmentation runs used for the M2 report are separate notebooks:
 `main_rgb.ipynb` and `main_rgb_60.ipynb` for the RGB baseline with flip, shift and mean/std
 normalization, and `main_shift*.ipynb` for the DCT translation and dequantization-noise
-variants. Every notebook's first cell adds `freqnet/load_data` to the import path; restart the
+variants. `main_ablation_bands.ipynb` is the M3 frequency-band ablation: it retrains the DCT
+model on the first `k` zigzag coefficients of each block (`k` = 1, 3, 6, 10, 21, 36, 64) and
+plots test accuracy against `k`. Every notebook's first cell adds `freqnet/load_data` to the import path; restart the
 kernel after changing a module.
 
 ## Repository layout
@@ -78,7 +80,8 @@ kernel after changing a module.
 | `freqnet/load_data/dct_utils.py` | DCT pipeline, `build_dct_dataset()`, `load_dct()` |
 | `freqnet/load_data/prepare_*.py` | command-line entry points |
 | `freqnet/cifar_resnet.py` | RGB baseline, `CIFARResNet` |
-| `freqnet/dct_late_concat_resnet.py` | DCT model, `DCTLateConcatResNet` |
+| `freqnet/dct_late_concat_resnet.py` | DCT model, `DCTLateConcatResNet`; `num_coefficients=k` keeps the first `k` zigzag coefficients |
+| `freqnet/zigzag.py` | JPEG zigzag order of the 64 coefficients, `ZIGZAG` |
 | `freqnet/rgb_data.py` | RGB loader and `HorizontalFlip` |
 | `freqnet/augment_dct.py` | DCT flip, translation, requantization and dequantization noise |
 | `freqnet/augment_rgb.py` | pixel flip and translation |
@@ -87,17 +90,30 @@ kernel after changing a module.
 | `freqnet/layers.py` | shared `conv3x3` and `ResidualBlock` |
 | `freqnet/utils.py` | `count_parameters`, `count_macs`, `summarize` |
 | `freqnet/viz.py` | `plot_architectures` |
+| `runs/` | executed notebooks from the Colab runs, with all outputs |
+| `milestones/` | M1, M2 and M3 reports (LaTeX, PDF) and figures |
 
 ## Tests
 
 ```
 python -m pytest freqnet/load_data
+python -m pytest freqnet/test_zigzag.py
 ```
 
 ## Status
 
-M2 is complete: both models are trained with the matched 60-epoch recipe, and the accuracy and
-speed comparison is in `milestones/m2_progress.tex`. Remaining for M3: the DCT
-frequency-band ablation and the final report.
+M3 is complete. Both models are trained with the matched 60-epoch recipe (seed 42). The final
+report is `milestones/m3_final.pdf`.
+
+| Model | Top-1 (%) | Top-5 (%) | Params (M) | MACs (M) | End-to-end (µs) |
+|---|---|---|---|---|---|
+| RGB ResNet-56 | 89.48 | 99.57 | 0.856 | 125.75 | 10497.1 |
+| DCT late-concat | 78.68 | 98.82 | 0.787 | 6.69 | 3188.0 |
+
+Frequency-band ablation (DCT model, first `k` zigzag coefficients per block):
+
+| k | 1 | 3 | 6 | 10 | 21 | 36 | 64 |
+|---|---|---|---|---|---|---|---|
+| Top-1 (%) | 48.57 | 64.06 | 70.13 | 74.20 | 77.28 | 78.32 | 78.88 |
 
 `data/` and `.venv/` are generated locally and not committed.
