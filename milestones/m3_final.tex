@@ -51,14 +51,52 @@ since). Group by theme, not by chronology. At least 2 references should be from
 
 \section{Method}
 \label{sec:method}
-\todo{Describe your final approach precisely enough that another team could
-reimplement it: architecture, loss function(s), training procedure, hyperparameters.
-Use an algorithm block or architecture figure if it helps.}
+\textbf{Input.} We do not decode the JPEG to pixels. For each image we read the DCT
+coefficients from the file and multiply them by the quantization table. This gives
+three inputs: luma $Y$ with shape $64\times4\times4$ and chroma $C_b$, $C_r$ with shape
+$64\times2\times2$ each. The 64 channels are the 64 coefficients of one $8\times8$
+block, and the $4\times4$ (or $2\times2$) grid is the position of the block in the
+image.
+
+\textbf{Architecture.} Our model, \texttt{DCTLateConcatResNet}, follows the late
+concatenation design of \citet{gueguen2018faster}, scaled down to CIFAR
+(Figure~\ref{fig:arch}). It has three steps:
+\begin{enumerate}[leftmargin=*, itemsep=1pt]
+  \item \emph{Separate paths.} The luma input goes through batch normalization, two
+        $3\times3$ convolutions (each with batch normalization and ReLU) and one
+        residual block, and comes out with 64 channels. Each chroma input is
+        normalized, upsampled from $2\times2$ to $4\times4$ with nearest-neighbour
+        interpolation, and passed through one $3\times3$ convolution with 48 output
+        channels. $C_b$ and $C_r$ share the same chroma weights.
+  \item \emph{Merge.} The three outputs are concatenated ($64+48+48=160$ channels) and
+        a $1\times1$ convolution reduces them to 64 channels.
+  \item \emph{Trunk and classifier.} Three residual blocks follow. The second one has
+        stride 2 and 128 channels, so the grid becomes $2\times2$. Global average
+        pooling and one linear layer give the 10 class scores.
+\end{enumerate}
+A residual block is two $3\times3$ convolutions with batch normalization, and its input
+is added back to its output \citep{he2016deep}. The model has 0.787\,M parameters and
+6.69\,M multiply-adds per image. It needs far fewer multiply-adds than the baseline
+because it starts on a $4\times4$ grid, not on $32\times32$ pixels.
+
+\textbf{Training.} The loss is cross-entropy. The recipe is the same as for the RGB
+baseline (Section~\ref{sec:setup}): 60 epochs, batch size 128, SGD with learning rate
+0.1, momentum 0.9, weight decay $5\times10^{-4}$, a cosine schedule and seed 42.
+
+\textbf{Augmentation on coefficients.} We use the same two augmentations as the
+baseline, applied to the coefficients. A horizontal flip mirrors the block grid and
+changes the sign of the coefficients with an odd horizontal frequency. For the shift,
+we go back to pixels with the inverse DCT, move the image by an even number of pixels
+(up to 4, so the half-size chroma moves by whole pixels), and apply the DCT again.
+This is done only during training. At test time the model goes from the JPEG file to
+the class label without decoding to pixels.
 
 \begin{figure}[h]
 \centering
-% \includegraphics[width=0.85\linewidth]{figures/architecture.png}
-\caption{\todo{Architecture / pipeline diagram.}}
+\includegraphics[width=0.85\linewidth]{figures/architecture.png}
+\caption{The two networks, with the output shape of every stage. Left: the RGB
+ResNet-56 baseline. Right: our DCT model, with separate luma and chroma paths that are
+merged after the chroma is upsampled to $4\times4$.}
 \label{fig:arch}
 \end{figure}
 
