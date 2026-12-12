@@ -20,14 +20,14 @@
 
 \newcommand{\todo}[1]{\textcolor{red}{\textbf{[TODO: #1]}}}
 
-\title{\LARGE \todo{Project Title} \\[4pt]
+\title{\LARGE Compressed-Domain Image Classification \\[4pt]
 \large Final Report}
 \author{
-  \todo{Student A Full Name} \and
-  \todo{Student B Full Name} \and
-  \todo{Student C Full Name}
+  Ahmed Hossam Kamal Mahmoud Ali \\ \small 2501443 \and
+  Thomas Joseph Kamel Youssef Artin \\ \small 2501702 \and
+  Mostafa Ashraf Mohamed Abdelazim Tolba \\ \small 2501344
 }
-\date{Milestone 3 --- \todo{Date} \\{} [COURSE CODE] --- Digital Image Processing}
+\date{Milestone 3 --- \todo{Date} \\{} CSE 681 --- Digital Image Processing \& Video Processing --- Project B13}
 
 \begin{document}
 \maketitle
@@ -146,8 +146,9 @@ validation set (seed 42) and train on the other 45,000. The 10,000 test images a
 kept separate from training.
 
 \textbf{Rebuilding the data.} The data folder is not part of the repository. Two
-commands build it from scratch: \texttt{prepare\_data.py} downloads the images and
-writes the JPEG files, and \texttt{prepare\_dct.py} extracts the DCT coefficients.
+commands build it from scratch. The first, \texttt{prepare\_data.py}, downloads the
+images and writes the JPEG files. The second, \texttt{prepare\_dct.py}, extracts the
+DCT coefficients.
 To check the extraction, we rebuild the Y channel from the stored coefficients and
 compare it with the normally decoded image. Over 1,000 test images the mean absolute
 difference is 0.63 gray levels, as reported in Milestone 1. The second script repeats
@@ -175,33 +176,78 @@ DCT model, so the comparison shows the effect of the input representation and no
 the training length.
 
 \subsection{Metrics \& Protocol}
-\todo{Every metric used, computed how, and the exact comparison protocol (e.g.,
-bpp-matching procedure for rate--distortion comparisons, train/val/test split, number
-of seeds).}
+\textbf{Accuracy.} We report top-1 and top-5 accuracy on the 10,000 test images:
+\[
+\mathrm{Accuracy}(\%)=100\,\frac{\text{correct predictions}}{\text{evaluated images}}.
+\]
+For top-5, a prediction is correct when the true class is one of the five classes with
+the highest score. We also look at the accuracy of each class with a confusion matrix.
+
+\textbf{Model cost.} We report the number of trainable parameters and the number of
+multiply-adds (MACs) for one image, counted over all convolution and linear layers.
+
+\textbf{Time.} We measure the time for one image on CPU, from opening the JPEG file to
+the class scores. It has two parts. \emph{Decode} is JPEG$\to$RGB for the baseline and
+JPEG$\to$DCT coefficients for our model, both with \texttt{jpeglib}; we take the median
+of five passes over 500 test images. \emph{Inference} is one forward pass with batch
+size 1; we take the median of 50 passes after five warm-up passes. \emph{End-to-end} is
+decode plus inference. Both models are timed in the same run on the same machine.
+
+\textbf{Fair comparison.} Both models read the same JPEG files, use the same
+train/validation split (45,000 and 5,000 images) and the same training recipe, and are tested on the
+same 10,000 test images. Normalization statistics come from the training images only.
+The test set is used once, after training. Each model is trained once with seed 42, so
+we cannot report a standard deviation.
 
 \section{Results}
 \label{sec:results}
 
 \begin{table}[h]
 \centering
-\caption{Main quantitative comparison against the baseline.}
+\caption{Main comparison on the same JPEG files and the same CPU. Decode is
+JPEG$\to$RGB for the baseline and JPEG$\to$DCT for our model. End-to-end is decode plus
+inference with batch size 1.}
 \label{tab:main}
-\begin{tabular}{@{}lcccc@{}}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrrrrrrr@{}}
 \toprule
-\textbf{Method} & \textbf{Metric 1} & \textbf{Metric 2} & \textbf{Metric 3} & \textbf{Compute/Runtime} \\
+\textbf{Method} & \textbf{Top-1} & \textbf{Top-5} & \textbf{Params} & \textbf{MACs} & \textbf{Decode} & \textbf{End-to-end} & \textbf{Speedup} \\
+ & (\%) & (\%) & (M) & (M) & ($\mu$s) & ($\mu$s) & \\
 \midrule
-Baseline      & \todo{val} & \todo{val} & \todo{val} & \todo{val} \\
-Ours          & \todo{val} & \todo{val} & \todo{val} & \todo{val} \\
+RGB ResNet-56 (baseline) & 89.48 & 99.57 & 0.856 & 125.75 & 443.0 & 10497.1 & 1.0$\times$ \\
+DCT late-concat (ours) & 78.68 & 98.82 & 0.787 & 6.69 & 518.0 & 3188.0 & 3.3$\times$ \\
 \bottomrule
 \end{tabular}
 \end{table}
 
+Table~\ref{tab:main} gives the main result. The accuracy numbers are from the 60-epoch
+Colab runs. The timings are from one Colab run on the Tesla T4 host CPU (Intel Xeon
+2.00\,GHz, 2 cores), the same numbers as in our Milestone 2 report; timing does not
+depend on the trained weights.
+
+\textbf{Accuracy.} The RGB baseline is 10.8 top-1 points better than the DCT model
+(89.48\% against 78.68\%). In top-5 the two are close (99.57\% against 98.82\%).
+
+\textbf{Speed.} The DCT model is about 3.3$\times$ faster end to end (3188\,$\mu$s
+against 10497\,$\mu$s) and needs 18.8$\times$ fewer multiply-adds. The gain is in the
+network, not in the decoder: reading the coefficients is a little slower than decoding
+to RGB in this run (518\,$\mu$s against 443\,$\mu$s). The DCT network is cheaper because
+it starts on a $4\times4$ grid.
+
+\textbf{Where the DCT model fails.} Figure~\ref{fig:qual} shows the test confusion
+matrices. Both models are weakest on the same classes, and the DCT model is weaker on
+all of them: cat 63.7\%, dog 65.0\% and bird 72.1\%, against 78.3\%, 82.5\% and 84.4\%
+for the RGB model. The
+DCT model is best on airplane, automobile, frog, ship and truck (82.6\% to 87.4\%).
+
 \begin{figure}[h]
 \centering
-% \includegraphics[width=0.48\linewidth]{figures/qual1.png}
-% \includegraphics[width=0.48\linewidth]{figures/qual2.png}
-\caption{\todo{Qualitative comparison. Describe exactly what is shown, including any
-failure cases -- do not caption a figure with what you expected it to show.}}
+\includegraphics[width=0.48\linewidth]{figures/rgb_60_cm.png}
+\includegraphics[width=0.48\linewidth]{figures/dct_shift_cm.png}
+\caption{Test confusion matrices on the 10,000 test images (rows: true class, columns:
+predicted class). Left: RGB ResNet-56. Right: DCT model. Values off the diagonal are
+mistakes. Cat and dog are the weakest classes of both models.}
 \label{fig:qual}
 \end{figure}
 
