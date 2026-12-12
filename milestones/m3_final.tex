@@ -45,9 +45,30 @@ you found).}
 
 \section{Related Work}
 \label{sec:related}
-\todo{Position your work relative to the references identified at M1 (and any added
-since). Group by theme, not by chronology. At least 2 references should be from
-2023--2026.}
+\textbf{CNNs on JPEG coefficients.} \citet{gueguen2018faster} feed the luma and
+chroma DCT coefficients of ImageNet JPEGs into a modified ResNet-50. The coefficients
+are already at 1/8 resolution, so they remove the early downsampling stages. Luma and
+chroma go through separate branches that are merged late (``late concatenation'').
+They report networks that are faster and more accurate than the RGB ResNet-50, and
+others that match its accuracy at 1.77$\times$ the speed. Our DCT model follows this
+design.
+
+\textbf{The same idea in other models and tasks.} \citet{park2023rgb} train Vision
+Transformers on JPEG DCT blocks used as patches, and get up to 39.2\% faster training
+and 17.9\% faster inference than on RGB with no accuracy loss. \citet{yang2025uncover}
+work on JPEG quality enhancement and show that DCT-domain models can beat pixel-domain
+models in PSNR at higher throughput. So working directly on the coefficients is not
+limited to one architecture or one task.
+
+\textbf{Baseline and data.} Our RGB reference is the CIFAR residual network of
+\citet{he2016deep} (ResNet-56), trained on CIFAR-10 \citep{krizhevsky2009learning}.
+
+\textbf{Where our work stands.} We repeat the comparison of \citet{gueguen2018faster}
+at a much smaller scale: $32\times32$ CIFAR-10 images, where the luma DCT grid is only
+$4\times4$ blocks. Both models read the same JPEG files and use the same training
+recipe. At this scale the speed gain is still there, but the accuracy is not: our DCT
+model is faster than the RGB baseline and clearly less accurate, which is different
+from what is reported on ImageNet.
 
 \section{Method}
 \label{sec:method}
@@ -66,12 +87,54 @@ Use an algorithm block or architecture figure if it helps.}
 \label{sec:setup}
 
 \subsection{Dataset}
-\todo{Exact subset used (count, selection method, random seed), license, and any
-preprocessing.}
+We use CIFAR-10~\cite{krizhevsky2009learning}: 60,000 colour images of size
+$32\times32$ in 10 classes. We use the full dataset with its standard split, 50,000
+training images and 10,000 test images. We download it from Hugging Face
+(\texttt{uoft-cs/cifar10}) and fix the dataset revision in \texttt{config.py}, so
+everyone in the team gets exactly the same files. The dataset card on Hugging Face
+lists the license as ``unknown''; we use the data only for this course project.
+
+\textbf{Preprocessing.} CIFAR-10 is not stored as JPEG, so we save every image once
+as a JPEG file with quality 75 and 4:2:0 chroma subsampling, using Pillow. These JPEG
+files are the only input for both models. The RGB baseline decodes them to pixels. The
+DCT model reads the DCT coefficients directly from the same files with
+\texttt{jpeglib} and multiplies them by the quantization table. One image gives
+$4\times4\times64$ values for Y and $2\times2\times64$ values for each of Cb and Cr.
+Both models start from the same files, so both have the same JPEG loss and the only
+difference between them is the input representation.
+
+\textbf{Split.} From the 50,000 training images we take 5,000 at random as a
+validation set (seed 42) and train on the other 45,000. The 10,000 test images are
+kept separate from training.
+
+\textbf{Rebuilding the data.} The data folder is not part of the repository. Two
+commands build it from scratch: \texttt{prepare\_data.py} downloads the images and
+writes the JPEG files, and \texttt{prepare\_dct.py} extracts the DCT coefficients.
+To check the extraction, we rebuild the Y channel from the stored coefficients and
+compare it with the normally decoded image. Over 1,000 test images the mean absolute
+difference is 0.63 gray levels, as reported in Milestone 1. The second script repeats
+this check on one image every time it runs.
 
 \subsection{Baseline(s)}
-\todo{Exact baseline(s) you compare against, and confirmation that your reproduction
-matches published numbers (or an explanation of any gap).}
+Our baseline is the CIFAR ResNet-56 of He et al.~\cite{he2016deep} (0.856\,M
+parameters, 125.75\,M multiply-adds). It reads the same JPEG files as the DCT model,
+decodes them to RGB pixels, and normalizes them with the mean and standard deviation
+of the training set.
+
+\textbf{Training.} 60 epochs, batch size 128, SGD with learning rate 0.1, momentum
+0.9, weight decay $5\times10^{-4}$ and a cosine schedule, seed 42. Augmentation is a
+horizontal flip and a random shift of up to 4 pixels. The run was done on Google
+Colab (Tesla T4).
+
+\textbf{Result and gap to the paper.} The baseline reaches 89.48\% top-1 and 99.57\%
+top-5 on the test set. The paper reports 93.03\% top-1. Our number is lower because
+our setup is different, and we changed it on purpose: we train on JPEG quality 75
+images, not the original pixels; we train for 60 epochs, not about 164; and we use a
+cosine schedule with weight decay $5\times10^{-4}$, where the paper uses fixed
+learning-rate drops and $10^{-4}$. So 89.48\% is not a reproduction of the paper's
+setup. We chose 60 epochs to fit our Colab budget, and we use the same recipe for the
+DCT model, so the comparison shows the effect of the input representation and not of
+the training length.
 
 \subsection{Metrics \& Protocol}
 \todo{Every metric used, computed how, and the exact comparison protocol (e.g.,
