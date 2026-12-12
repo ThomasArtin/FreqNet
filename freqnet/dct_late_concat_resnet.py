@@ -3,13 +3,17 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from .layers import ResidualBlock, conv3x3
+from .zigzag import ZIGZAG
 
 
 class DCTLateConcatResNet(nn.Module):
     """
-    luma: (B, num_coefficients, 4, 4) DCT blocks.
-    chroma_blue / chroma_red: (B, num_coefficients, 2, 2) for 4:2:0, or (B, num_coefficients, 4, 4) for 4:4:4.
-    Channel axis holds the coefficients in zigzag order.
+    luma: (B, 64, 4, 4) DCT blocks.
+    chroma_blue / chroma_red: (B, 64, 2, 2) for 4:2:0, or (B, 64, 4, 4) for 4:4:4.
+    Channel axis holds the 64 coefficients in row order, as stored by dct_utils.read_dct.
+
+    num_coefficients=64 uses all of them. A smaller value keeps only the first
+    num_coefficients in zigzag order (the lowest frequencies), for the band ablation.
     """
 
     def __init__(self, num_classes=10, width=1.0, num_coefficients=64):
@@ -17,6 +21,10 @@ class DCTLateConcatResNet(nn.Module):
         luma_channels = int(64 * width)
         chroma_channels = int(48 * width)
         wide_channels = int(128 * width)
+
+        # row-order indices of the coefficients we keep; not saved with the weights
+        self.num_coefficients = num_coefficients
+        self.register_buffer("keep", torch.tensor(ZIGZAG[:num_coefficients]), persistent=False)
 
         self.luma_norm = nn.BatchNorm2d(num_coefficients)
         self.chroma_norm = nn.BatchNorm2d(num_coefficients)
@@ -53,6 +61,9 @@ class DCTLateConcatResNet(nn.Module):
         self.classifier = nn.Linear(wide_channels, num_classes)
 
     def forward(self, luma, chroma_blue, chroma_red):
+        if self.num_coefficients < 64:
+            luma, chroma_blue, chroma_red = (x[:, self.keep] for x in (luma, chroma_blue, chroma_red))
+
         chroma_size = luma.shape[-2:]
         chroma_blue = F.interpolate(self.chroma_norm(chroma_blue), size=chroma_size, mode="nearest")
         chroma_red = F.interpolate(self.chroma_norm(chroma_red), size=chroma_size, mode="nearest")
