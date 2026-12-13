@@ -276,6 +276,15 @@ as in our Milestone 2 report; timing does not depend on the trained weights.
 \textbf{Accuracy.} The RGB baseline is 10.8 top-1 points better than the DCT model
 (89.48\% against 78.68\%). In top-5 the two are close (99.57\% against 98.82\%).
 
+\textbf{Training length.} To check whether the gap is an artifact of stopping at 60
+epochs, we retrained both models for 164 epochs, the schedule length used by
+\citet{he2016deep}, keeping every other setting fixed (same split, seed, optimizer,
+cosine schedule and augmentation;
+\texttt{runs/main\_enhancement\_20261213\_212233.ipynb}). The RGB baseline rises to
+90.07\% top-1 and the DCT model to 79.85\%, so both improve and the DCT model slightly
+more (RGB 0.59, DCT 1.17 points). The gap only narrows from 10.80 to 10.22 points, so
+the accuracy difference is not mainly a training-length effect.
+
 \textbf{Speed.} The DCT model is about 3.3$\times$ faster end to end (3188\,$\mu$s
 against 10497\,$\mu$s) and needs 18.8$\times$ fewer multiply-adds. The gain is in the
 network, not in the decoder: reading the coefficients is a little slower than decoding
@@ -361,8 +370,11 @@ network and none from the decoder.
         (78.68\% and 78.88\%).
   \item One dataset with very small images, and one JPEG setting (quality 75, 4:2:0).
         The result may be different on larger images or at another quality.
-  \item 60 epochs with a cosine schedule, not the longer schedule of
-        \citet{he2016deep}, so both models are below what a longer training could give.
+  \item We train for 60 epochs with a cosine schedule, not the 164-epoch step schedule
+        of \citet{he2016deep}. Retraining both models for 164 epochs
+        (Section~\ref{sec:results}) raises RGB by 0.6 and DCT by 1.2 top-1 points and
+        leaves the gap at about 10 points, so the conclusion does not depend on the
+        shorter schedule; a full replication of the paper's schedule is still missing.
   \item 78.68\% is the best DCT model we trained; we selected its augmentation and
         training length after comparing variants on the test split
         (Appendix~\ref{sec:log}).
@@ -376,7 +388,10 @@ We built a pipeline that classifies CIFAR-10 images directly from the DCT coeffi
 stored in their JPEG files, and compared it with a ResNet-56 on the decoded pixels of
 the same files. The DCT model is 3.3$\times$ faster and much cheaper, but 10.8 top-1
 points less accurate (78.68\% against 89.48\%), and the low-frequency coefficients
-carry most of what it uses. With more time we would repeat the comparison on larger
+carry most of what it uses. Training both models for 164 epochs raises their test
+accuracy (90.07\% for RGB, 79.85\% for the DCT model) but leaves the gap at about 10
+points, so the shorter schedule is not the cause. With more time we would repeat the
+comparison on larger
 images, where the block grid is bigger and where our Milestone 1 measurements show
 that reading the coefficients becomes faster than a full decode (1.29$\times$ on
 Imagenette at native resolution), and we would use several seeds and JPEG qualities.
@@ -390,7 +405,8 @@ or bug-fix iterations) are grouped, and the notebooks below the table identify e
 file. Validation is the final 5{,}000-image validation accuracy; ranges give the minimum
 and maximum across repeats. The 30-epoch runs were development runs used to choose the
 augmentation and schedule; we report them for completeness but do not use them in the
-main comparison. The ablation row summarises the seven $k$ values of
+main comparison. The two 164-epoch rows test the effect of training length
+(Section~\ref{sec:results}). The ablation row summarises the seven $k$ values of
 Table~\ref{tab:ablation}.
 
 \begin{table}[h]
@@ -408,12 +424,14 @@ RGB & no augmentation & 30 & 85.8--86.5 & 85.68--85.98 \\
 RGB & flip & 30 & 86.0--86.5 & 85.10--86.07 \\
 RGB & flip + shift & 30 & 87.9 & 87.48 \\
 RGB & flip + shift & 60 & 90.1 & 89.48 \\
+RGB & flip + shift & 164 & 90.2 & 90.07 \\
 \midrule
 DCT & flip & 30 & 68.5--69.5 & 67.87--69.36 \\
 DCT & flip + shift & 30 & 76.5 & 76.75 \\
 DCT & flip + dequant noise & 30 & 70.7 & 69.79 \\
 DCT & flip + shift + dequant noise & 30 & 76.5 & 76.34 \\
 DCT & flip + shift & 60 & 79.3 & 78.68 \\
+DCT & flip + shift & 164 & 79.8 & 79.85 \\
 DCT & flip + exact shift & 60 & 78.2 & 77.99 \\
 DCT & flip + shift, $k$ bands & 60 & 48.9--78.7 & 48.57--78.88 \\
 \bottomrule
@@ -448,6 +466,8 @@ DCT & flip + shift, $k$ bands & 60 & 48.9--78.7 & 48.57--78.88 \\
         \texttt{main\_shift\_60\_20261113\_231518}.
   \item \textbf{DCT, 60 ep, flip + exact shift:}
         \texttt{main\_shift\_exact\_60\_20261113\_235640}.
+  \item \textbf{RGB and DCT, 164 ep, flip + shift:}
+        \texttt{main\_enhancement\_20261213\_212233}.
   \item \textbf{Band ablation (60 ep, flip + shift):}
         \texttt{main\_ablation\_bands\_20261212\_152754}.
   \item \textbf{Timing:} \texttt{main\_20261120\_231432} (the same run as the
