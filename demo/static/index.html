@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FreqNet · compressed-domain classification</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>FreqNet</h1>
+      <p>Compressed-domain image classification</p>
+    </div>
+    <div class="status" id="status">
+      <span class="chip" id="status-rgb">RGB not loaded</span>
+      <span class="chip" id="status-dct">DCT not loaded</span>
+      <span class="chip" id="status-data">dataset not loaded</span>
+    </div>
+    <button class="ghost" id="setup-button" type="button">Setup</button>
+  </header>
+
+  <main>
+    <section class="toolbar">
+      <button class="primary" id="random-button" type="button" disabled>
+        Random test image
+      </button>
+      <span class="hint">or press <kbd>R</kbd></span>
+      <span class="path" id="image-path">No image yet</span>
+    </section>
+
+    <section class="source-row">
+      <figure class="source-card">
+        <img id="source-image" alt="JPEG test image" width="192" height="192">
+        <figcaption>
+          <span class="source-title">JPEG input</span>
+          <span id="source-truth">—</span>
+        </figcaption>
+      </figure>
+      <p class="source-note">
+        One JPEG file enters both branches. The RGB path decodes it to pixels;
+        the DCT path reads the quantized coefficients and dequantizes them
+        without decoding a pixel image.
+      </p>
+    </section>
+
+    <section class="branches">
+      <article class="branch branch-rgb" id="rgb-branch">
+        <header class="branch-head">
+          <h2>RGB path</h2>
+          <span class="tag">ResNet-56</span>
+        </header>
+        <ol class="steps">
+          <li data-step="rgb-1">Decode JPEG to RGB</li>
+          <li data-step="rgb-2">Normalize 32×32×3</li>
+          <li data-step="rgb-3">ResNet-56 forward pass</li>
+          <li data-step="rgb-4">Softmax · top-5</li>
+        </ol>
+        <figure class="visual">
+          <img id="rgb-image" alt="Decoded RGB pixels" width="160" height="160">
+          <figcaption>decoded pixels · 32×32×3</figcaption>
+        </figure>
+        <div class="predictions" id="rgb-top5" aria-live="polite"></div>
+        <p class="timing" id="rgb-timing"></p>
+      </article>
+
+      <article class="branch branch-dct" id="dct-branch">
+        <header class="branch-head">
+          <h2>DCT path</h2>
+          <span class="tag">late-concat</span>
+        </header>
+        <ol class="steps">
+          <li data-step="dct-1">Read DCT coefficients</li>
+          <li data-step="dct-2">Dequantize Y · Cb · Cr</li>
+          <li data-step="dct-3">Late-concat forward pass</li>
+          <li data-step="dct-4">Softmax · top-5</li>
+        </ol>
+        <div class="visual-grid">
+          <figure class="visual">
+            <img id="dct-y" alt="Y DCT coefficients" width="120" height="120">
+            <figcaption>Y coefficients</figcaption>
+          </figure>
+          <figure class="visual">
+            <img id="dct-cb" alt="Cb DCT coefficients" width="120" height="120">
+            <figcaption>Cb coefficients</figcaption>
+          </figure>
+          <figure class="visual">
+            <img id="dct-cr" alt="Cr DCT coefficients" width="120" height="120">
+            <figcaption>Cr coefficients</figcaption>
+          </figure>
+          <figure class="visual">
+            <img id="dct-y-recon" alt="Y reconstructed from coefficients" width="120" height="120">
+            <figcaption>Y rebuilt from DCT</figcaption>
+          </figure>
+        </div>
+        <div class="predictions" id="dct-top5" aria-live="polite"></div>
+        <p class="timing" id="dct-timing"></p>
+      </article>
+    </section>
+
+    <section class="verdict">
+      <div class="verdict-card">
+        <span>Ground truth</span>
+        <strong id="truth-label">—</strong>
+      </div>
+      <div class="verdict-card" id="rgb-verdict">
+        <span>RGB prediction</span>
+        <strong id="rgb-verdict-label">—</strong>
+        <small id="rgb-verdict-detail">—</small>
+      </div>
+      <div class="verdict-card" id="dct-verdict">
+        <span>DCT prediction</span>
+        <strong id="dct-verdict-label">—</strong>
+        <small id="dct-verdict-detail">—</small>
+      </div>
+    </section>
+
+    <p class="summary" id="summary">
+      Load the models and draw a test image.
+    </p>
+  </main>
+
+  <div class="overlay" id="overlay" hidden>
+    <section class="panel" role="dialog" aria-modal="true" aria-labelledby="setup-title">
+      <header>
+        <h2 id="setup-title">Demo inputs</h2>
+        <button class="ghost" id="close-setup" type="button">Close</button>
+      </header>
+      <form id="setup-form">
+        <label>
+          RGB checkpoint
+          <input id="rgb-path" type="text" autocomplete="off" spellcheck="false">
+        </label>
+        <label>
+          DCT checkpoint
+          <input id="dct-path" type="text" autocomplete="off" spellcheck="false">
+        </label>
+        <label>
+          Dataset folder
+          <input id="data-path" type="text" autocomplete="off" spellcheck="false">
+        </label>
+        <label>
+          Device
+          <select id="device">
+            <option value="cpu">CPU — matches the report timings</option>
+            <option value="mps">Apple MPS</option>
+            <option value="auto">Auto</option>
+          </select>
+        </label>
+        <p class="error" id="setup-error" hidden></p>
+        <div class="actions">
+          <button class="primary" type="submit" id="load-button">Load models</button>
+          <span class="hint">Paths are read by the local Python server.</span>
+        </div>
+      </form>
+    </section>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
