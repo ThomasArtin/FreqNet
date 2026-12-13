@@ -239,10 +239,12 @@ train/validation split (45{,}000 and 5{,}000 images) and the same training recip
 same 10{,}000 test images. Normalization statistics come from the training images only.
 We evaluate the reported models on the 10{,}000 test images once, after training. Each
 model is trained once with seed 42, so we cannot report a standard deviation. As
-stated in Milestone 2, we also tried two other DCT augmentation variants and compared
-them on the same test split, so 78.68\% is the best of three and not a single held-out
-result; the 5{,}000-image validation split, which we did not use for that comparison,
-gives 79.3\% for the same model.
+stated in Milestone 2, we also ran other DCT augmentation variants and other training
+lengths during development, all evaluated on the same test split
+(Appendix~\ref{sec:log}). The 60-epoch flip-and-shift model is the best DCT model we
+trained, so 78.68\% is a selected result and not a single held-out one; the
+5{,}000-image validation split, which we did not use for that selection, gives 79.3\%
+for the same model.
 
 \section{Results}
 \label{sec:results}
@@ -268,8 +270,8 @@ DCT late-concat (ours) & 78.68 & 98.82 & 0.787 & 6.69 & 518.0 & 3188.0 & 3.3$\ti
 
 Table~\ref{tab:main} gives the main result. The accuracy numbers are from the 60-epoch
 Colab runs of 13 November. The timings are from the 20 November run on the same CPU
-(Tesla T4 host, Intel Xeon 2.00\,GHz, 2 cores), as in our Milestone 2 report; timing
-does not depend on the trained weights.
+(\texttt{runs/main\_20261120\_231432.ipynb}; Tesla T4 host, Intel Xeon 2.00\,GHz, 2 cores),
+as in our Milestone 2 report; timing does not depend on the trained weights.
 
 \textbf{Accuracy.} The RGB baseline is 10.8 top-1 points better than the DCT model
 (89.48\% against 78.68\%). In top-5 the two are close (99.57\% against 98.82\%).
@@ -361,8 +363,9 @@ network and none from the decoder.
         The result may be different on larger images or at another quality.
   \item 60 epochs with a cosine schedule, not the longer schedule of
         \citet{he2016deep}, so both models are below what a longer training could give.
-  \item 78.68\% is the best of three DCT augmentation variants compared on the test
-        split (Section~\ref{sec:setup}).
+  \item 78.68\% is the best DCT model we trained; we selected its augmentation and
+        training length after comparing variants on the test split
+        (Appendix~\ref{sec:log}).
   \item The timings are the ones measured for Milestone 2. We did not time the models
         again for this report, and we did not time the ablation models.
 \end{itemize}
@@ -377,6 +380,80 @@ carry most of what it uses. With more time we would repeat the comparison on lar
 images, where the block grid is bigger and where our Milestone 1 measurements show
 that reading the coefficients becomes faster than a full decode (1.29$\times$ on
 Imagenette at native resolution), and we would use several seeds and JPEG qualities.
+
+\appendix
+\section{Complete Experiment Log}
+\label{sec:log}
+Table~\ref{tab:allruns} lists every training configuration in the \texttt{runs/} folder.
+Each row is one configuration; runs that repeat the same configuration (local and Colab,
+or bug-fix iterations) are grouped, and the notebooks below the table identify every
+file. Validation is the final 5{,}000-image validation accuracy; ranges give the minimum
+and maximum across repeats. The 30-epoch runs were development runs used to choose the
+augmentation and schedule; we report them for completeness but do not use them in the
+main comparison. The ablation row summarises the seven $k$ values of
+Table~\ref{tab:ablation}.
+
+\begin{table}[h]
+\centering
+\caption{All experiments in \texttt{runs/}. ``Noise'' is uniform dequantization noise,
+``exact shift'' uses odd-pixel shifts with requantization to the JPEG grid.}
+\label{tab:allruns}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llcrr@{}}
+\toprule
+\textbf{Model} & \textbf{Setting} & \textbf{Epochs} & \textbf{Val (\%)} & \textbf{Top-1 (\%)} \\
+\midrule
+RGB & no augmentation & 30 & 85.8--86.5 & 85.68--85.98 \\
+RGB & flip & 30 & 86.0--86.5 & 85.10--86.07 \\
+RGB & flip + shift & 30 & 87.9 & 87.48 \\
+RGB & flip + shift & 60 & 90.1 & 89.48 \\
+\midrule
+DCT & flip & 30 & 68.5--69.5 & 67.87--69.36 \\
+DCT & flip + shift & 30 & 76.5 & 76.75 \\
+DCT & flip + dequant noise & 30 & 70.7 & 69.79 \\
+DCT & flip + shift + dequant noise & 30 & 76.5 & 76.34 \\
+DCT & flip + shift & 60 & 79.3 & 78.68 \\
+DCT & flip + exact shift & 60 & 78.2 & 77.99 \\
+DCT & flip + shift, $k$ bands & 60 & 48.9--78.7 & 48.57--78.88 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+{\footnotesize\sloppy
+\begin{itemize}[leftmargin=*, itemsep=1pt]
+  \item \textbf{Data pipeline:} \texttt{main.ipynb}, \texttt{prepare\_data.py},
+        \texttt{prepare\_dct.py}.
+  \item \textbf{RGB, 30 ep, no augmentation:}
+        \texttt{main\_20261120\_200325}, \texttt{main\_20261120\_220038},
+        \texttt{main\_20261120\_231432}.
+  \item \textbf{RGB, 30 ep, flip:}
+        \texttt{main\_20261113\_221344}, \texttt{main\_20261113\_222146}.
+  \item \textbf{RGB, 30 ep, flip + shift:}
+        \texttt{main\_rgb\_20261113\_231518}.
+  \item \textbf{RGB, 60 ep, flip + shift:}
+        \texttt{main\_rgb\_60\_20261113\_233409}.
+  \item \textbf{DCT, 30 ep, flip only:}
+        \texttt{main\_20261113\_214034}, \texttt{main\_20261113\_214333},
+        \texttt{main\_20261113\_221344}, \texttt{main\_20261113\_222146},
+        \texttt{main\_20261120\_200325}, \texttt{main\_20261120\_220038},
+        \texttt{main\_20261120\_231432}.
+  \item \textbf{DCT, 30 ep, flip + shift:}
+        \texttt{main\_shift\_20261113\_230535}.
+  \item \textbf{DCT, 30 ep, flip + dequant noise:}
+        \texttt{main\_dequant\_noise\_20261113\_230535}.
+  \item \textbf{DCT, 30 ep, flip + shift + dequant noise:}
+        \texttt{main\_shift\_noise\_20261113\_233409}.
+  \item \textbf{DCT, 60 ep, flip + shift:}
+        \texttt{main\_shift\_60\_20261113\_231518}.
+  \item \textbf{DCT, 60 ep, flip + exact shift:}
+        \texttt{main\_shift\_exact\_60\_20261113\_235640}.
+  \item \textbf{Band ablation (60 ep, flip + shift):}
+        \texttt{main\_ablation\_bands\_20261212\_152754}.
+  \item \textbf{Timing:} \texttt{main\_20261120\_231432} (the same run as the
+        30-epoch RGB/DCT entry above).
+\end{itemize}
+}
 
 \section*{Individual Contributions}
 \label{sec:contributions}
