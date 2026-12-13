@@ -12,3 +12,10 @@ __pycache__/
 
 # trained models
 checkpoints/
+
+# runtime logs and process ids
+*.log
+*.pid
+
+# generated demo metadata
+model_info.json
