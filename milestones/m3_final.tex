@@ -214,7 +214,8 @@ cosine schedule with weight decay $5\times10^{-4}$, where the paper uses fixed
 learning-rate drops and $10^{-4}$. So 89.48\% is not a reproduction of the paper's
 setup. We chose 60 epochs to fit our Colab budget, and we use the same recipe for the
 DCT model, so the comparison shows the effect of the input representation and not of
-the training length.
+the training length. A 164-epoch check (Section~\ref{sec:results}) raises the baseline
+to 90.07\% and the DCT model to 79.85\% and leaves the gap at about 10 points.
 
 \subsection{Metrics \& Protocol}
 \textbf{Accuracy.} We report top-1 and top-5 accuracy on the 10{,}000 test images:
