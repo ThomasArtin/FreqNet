@@ -38,35 +38,34 @@
 JPEG files already store images as DCT coefficients, so decoding them to pixels before
 classification is extra work. We test whether a network can classify CIFAR-10 images
 directly from these coefficients, and what this costs in accuracy. We save CIFAR-10 as
-JPEG (quality 75, 4:2:0) and train two models on the same files with the same 164-epoch
-recipe (the schedule length used by \citet{he2016deep}): a ResNet-56 on the decoded RGB
-pixels, and a late-concatenation DCT model that
-reads the luma and chroma coefficients without decoding. On the 10{,}000 test images the
-RGB baseline reaches 90.07\% top-1 and the DCT model 79.85\%, a gap of 10.2 points. On
-the same CPU the DCT model is 3.3$\times$ faster from file to prediction and needs
-18.8$\times$ fewer multiply-adds. A frequency-band ablation shows that the low
-frequencies carry most of the information: with only the first 10 of the 64
-coefficients per block the DCT model still reaches 75.8\%, and going from 36 to 64
-coefficients adds only 0.5 points. At this image size the DCT input is a $4\times4$
-grid of blocks, which gives a clear speed gain but loses spatial detail.
+JPEG (quality 75, 4:2:0). We train two models on the same files with the same 164-epoch
+recipe, the schedule length used by \citet{he2016deep}. One is a ResNet-56 on the
+decoded RGB pixels. The other is a late-concatenation DCT model that reads the luma and
+chroma coefficients without decoding. On the 10{,}000 test images the RGB baseline
+reaches 90.07\% top-1 and the DCT model 79.85\%, a gap of 10.2 points. On the same CPU,
+the DCT model is 3.3$\times$ faster from file to prediction and needs 18.8$\times$
+fewer multiply-adds. A frequency-band ablation shows that the DCT model still reaches
+75.8\% with only the first 10 of the 64 coefficients per block. Going from 36 to 64
+coefficients adds 0.5 points. At this image size the DCT input is a $4\times4$ grid of
+blocks, which reduces computation but also reduces spatial resolution.
 \end{abstract}
 
 \section{Introduction}
 \label{sec:intro}
-Most images are stored as JPEG. A JPEG file does not store pixels. It stores the
-quantized DCT coefficients of $8\times8$ blocks. A normal image classifier first
-decodes the file back to RGB pixels and then runs a network on them. If the network
-can read the coefficients directly, the inverse DCT is skipped and the input is already
-8 times smaller in each direction, so the network can be much cheaper.
+Most images are stored as JPEG. A JPEG file stores the quantized DCT coefficients of
+$8\times8$ blocks rather than pixels. A standard image classifier first decodes the
+file back to RGB pixels and then runs a network on them. If the network reads the
+coefficients directly, the inverse DCT is skipped. The input is also already 8 times
+smaller in each direction, so the network can be much cheaper.
 \citet{gueguen2018faster} showed that this works on ImageNet.
 
-In this project we ask the same question at a small scale: can we classify CIFAR-10
+In this project we ask the same question at a small scale. Can we classify CIFAR-10
 images directly from their JPEG DCT coefficients, and how do accuracy and speed compare
-with a standard RGB model? To keep the comparison fair, both models read the same JPEG
-files (quality 75, 4:2:0), use the same train/validation split and the same training
-recipe, and are tested on the same 10{,}000 images.
+with a standard RGB model? To keep the comparison fair, both models share the same
+JPEG files (quality 75, 4:2:0), the same train/validation split and training recipe,
+and the same 10{,}000 test images.
 
-What we did:
+Our contributions are:
 \begin{itemize}[leftmargin=*, itemsep=1pt]
   \item a data pipeline that writes CIFAR-10 as JPEG and extracts the DCT coefficients
         of every image (Section~\ref{sec:setup});
@@ -77,9 +76,9 @@ What we did:
 \end{itemize}
 
 \textbf{Summary of results.} The DCT model is 3.3$\times$ faster end to end and needs
-18.8$\times$ fewer multiply-adds, but it is 10.2 top-1 points less accurate than the
-RGB baseline (79.85\% against 90.07\%). The ablation shows that the first 10
-low-frequency coefficients of each block are enough to reach 75.8\%.
+18.8$\times$ fewer multiply-adds. It is 10.2 top-1 points less accurate than the RGB
+baseline (79.85\% against 90.07\%). With only the first 10 low-frequency coefficients
+of each block it reaches 75.8\%.
 
 \section{Related Work}
 \label{sec:related}
@@ -91,31 +90,29 @@ They report networks that are faster and more accurate than the RGB ResNet-50, a
 others that match its accuracy at 1.77$\times$ the speed. Our DCT model follows this
 design.
 
-\textbf{The same idea in other models and tasks.} \citet{park2023rgb} train Vision
-Transformers on JPEG DCT blocks used as patches, and get up to 39.2\% faster training
-and 17.9\% faster inference than on RGB with no accuracy loss. \citet{yang2025uncover}
-work on JPEG quality enhancement and show that DCT-domain models can beat pixel-domain
-models in PSNR at higher throughput. So working directly on the coefficients is not
-limited to one architecture or one task.
+\textbf{Other models and tasks.} \citet{park2023rgb} train Vision Transformers on JPEG
+DCT blocks used as patches. They report up to 39.2\% faster training and 17.9\% faster
+inference than on RGB, with no accuracy loss. \citet{yang2025uncover} work on JPEG
+quality enhancement. They show that DCT-domain models can beat pixel-domain models in
+PSNR at higher throughput. Working on coefficients has therefore been applied beyond a
+single architecture and task.
 
 \textbf{Baseline and data.} Our RGB reference is the CIFAR residual network of
 \citet{he2016deep} (ResNet-56), trained on CIFAR-10 \citep{krizhevsky2009learning}.
 
-\textbf{Where our work stands.} We repeat the comparison of \citet{gueguen2018faster}
-at a much smaller scale: $32\times32$ CIFAR-10 images, where the luma DCT grid is only
-$4\times4$ blocks. Both models read the same JPEG files and use the same training
-recipe. At this scale the speed gain is still there, but the accuracy is not: our DCT
-model is faster than the RGB baseline and clearly less accurate, which is different
-from what is reported on ImageNet.
+\textbf{Our setting.} We repeat the comparison of \citet{gueguen2018faster} on
+$32\times32$ CIFAR-10 images, where the luma DCT grid is only $4\times4$ blocks. At
+this scale our DCT model is faster than the RGB baseline but clearly less accurate. On
+ImageNet, \citet{gueguen2018faster} found no such accuracy loss.
 
 \section{Method}
 \label{sec:method}
 \textbf{Input.} We do not decode the JPEG to pixels. For each image we read the DCT
 coefficients from the file and multiply them by the quantization table. This gives
 three inputs: luma $Y\in\mathbb{R}^{64\times4\times4}$ and chroma
-$C_b, C_r\in\mathbb{R}^{64\times2\times2}$. The 64 channels are the 64 coefficients of one $8\times8$
-block, and the $4\times4$ (or $2\times2$) grid is the position of the block in the
-image.
+$C_b, C_r\in\mathbb{R}^{64\times2\times2}$. The 64 channels are the 64 coefficients of
+one $8\times8$ block. The $4\times4$ (or $2\times2$) grid is the position of the block
+in the image.
 
 \textbf{Architecture.} Our model, \texttt{DCTLateConcatResNet}, follows the late
 concatenation design of \citet{gueguen2018faster}, scaled down to CIFAR
@@ -123,34 +120,38 @@ concatenation design of \citet{gueguen2018faster}, scaled down to CIFAR
 \begin{enumerate}[leftmargin=*, itemsep=1pt]
   \item \emph{Separate branches.} Each input first gets per-coefficient batch
         normalization, because DC and high-frequency coefficients differ in scale by
-        orders of magnitude. The luma branch is two $3\times3$ convolutions (each with
-        batch normalization and ReLU) and one residual block, with 64 channels. The
-        chroma branch is shared by $C_b$ and $C_r$: the map is upsampled from
-        $2\times2$ to $4\times4$ (nearest neighbour) and goes through one $3\times3$
-        convolution with 48 channels.
-  \item \emph{Merge.} The three outputs are concatenated ($64+48+48=160$ channels) and
-        a $1\times1$ convolution reduces them to 64 channels.
+        orders of magnitude.
+        \begin{itemize}[leftmargin=*, itemsep=1pt]
+          \item The luma branch has 64 channels. It consists of two $3\times3$
+                convolutions, each with batch normalization and ReLU, followed by one
+                residual block.
+          \item The chroma branch is shared by $C_b$ and $C_r$. The map is upsampled
+                from $2\times2$ to $4\times4$ (nearest neighbour) and goes through one
+                $3\times3$ convolution with 48 channels.
+        \end{itemize}
+  \item \emph{Merge.} The three outputs are concatenated ($64+48+48=160$ channels). A
+        $1\times1$ convolution then reduces them to 64 channels.
   \item \emph{Trunk and classifier.} Three residual blocks follow; a stride of 2
         brings the grid to $2\times2$ with 128 channels. Global average pooling and a
         linear classifier give the 10 class scores.
 \end{enumerate}
-A residual block is two $3\times3$ convolutions with batch normalization, and its input
-is added back to its output \citep{he2016deep}. No inverse DCT or color conversion is
-performed. The model has 0.787\,M parameters and 6.69\,M MACs per image, against
-0.856\,M parameters and 125.75\,M MACs for ResNet-56; the reduction comes from starting
-at $4\times4$ spatial resolution instead of $32\times32$.
+A residual block is two $3\times3$ convolutions with batch normalization, with its input
+added back to its output \citep{he2016deep}. No inverse DCT or color conversion is
+performed. The model has 0.787\,M parameters and 6.69\,M MACs per image. ResNet-56 has
+0.856\,M parameters and 125.75\,M MACs. Most of the reduction comes from starting at
+$4\times4$ spatial resolution instead of $32\times32$.
 
-\textbf{Training.} The loss is cross-entropy. The recipe is the same as for the RGB
-baseline (Section~\ref{sec:setup}): 164 epochs, batch size 128, SGD with learning rate
-0.1, momentum 0.9, weight decay $5\times10^{-4}$, a cosine schedule and seed 42.
+\textbf{Training.} The loss is cross-entropy, and we use the same recipe as the RGB
+baseline (Section~\ref{sec:baseline}): 164 epochs, batch size 128, SGD with learning
+rate 0.1, momentum 0.9 and weight decay $5\times10^{-4}$, a cosine schedule and seed 42.
 
-\textbf{Augmentation on coefficients.} We use the same two augmentations as the
-baseline, applied to the coefficients. A horizontal flip mirrors the block grid and
-changes the sign of the coefficients with an odd horizontal frequency. For the shift,
-we go back to pixels with the inverse DCT, move the image by an even number of pixels
-(up to 4, so the half-size chroma moves by whole pixels), and apply the DCT again.
-This is done only during training. At test time the model goes from the JPEG file to
-the class label without decoding to pixels.
+\textbf{Augmentation on coefficients.} We apply the baseline's two augmentations
+directly to the coefficients. A horizontal flip mirrors the block grid and changes the
+sign of the coefficients with an odd horizontal frequency. For the shift, we return to
+pixels with the inverse DCT and shift the image by an even number of pixels, up to 4,
+so the half-size chroma moves by whole pixels; we then apply the DCT again. These
+augmentations are used only during training. At test time the model goes from the JPEG
+file to the class label without decoding to pixels.
 
 \begin{figure}[h]
 \centering
@@ -166,58 +167,58 @@ merged after the chroma is upsampled to $4\times4$.}
 
 \subsection{Dataset}
 We use CIFAR-10 \citep{krizhevsky2009learning}: 60{,}000 color images of size
-$32\times32$ in 10 classes. We use the full dataset with its standard split, 50{,}000
-training images and 10{,}000 test images. We download it from Hugging Face
-(\texttt{uoft-cs/cifar10}) and fix the dataset revision in \texttt{config.py}, so
-everyone in the team gets exactly the same files. CIFAR-10 is freely available for
-research use, as stated in Milestone 1; the dataset card on Hugging Face lists the
-license field as ``unknown'', and we use the data only for this course project.
+$32\times32$ in 10 classes, with the standard split of 50{,}000 training and 10{,}000
+test images. We download it from Hugging Face (\texttt{uoft-cs/cifar10}) and fix the
+dataset revision in \texttt{config.py}, so every team member gets exactly the same
+files. As stated in Milestone 1, CIFAR-10 is freely available for research use. The
+dataset card on Hugging Face lists the license field as ``unknown'', and we use the
+data only for this course project.
 
 \textbf{Preprocessing.} CIFAR-10 is not stored as JPEG, so we save every image once
-as a JPEG file with quality 75 and 4:2:0 chroma subsampling, using Pillow. These JPEG
+as a JPEG file using Pillow, with quality 75 and 4:2:0 chroma subsampling. These JPEG
 files are the only input for both models. The RGB baseline decodes them to pixels. The
-DCT model reads the DCT coefficients directly from the same files with
-\texttt{jpeglib} and multiplies them by the quantization table. One image gives
-$4\times4\times64$ values for Y and $2\times2\times64$ values for each of Cb and Cr.
-Both models start from the same files, so both have the same JPEG loss and the only
-difference between them is the input representation.
+DCT model reads the coefficients directly from the same files with \texttt{jpeglib}
+and multiplies them by the quantization table. One image gives $4\times4\times64$
+values for Y and $2\times2\times64$ values for each of Cb and Cr. Both models
+therefore see the same JPEG compression loss, and they differ only in the input
+representation.
 
-\textbf{Split.} From the 50{,}000 training images we take 5{,}000 at random as a
+\textbf{Split.} We take 5{,}000 of the 50{,}000 training images at random as a
 validation set (seed 42) and train on the other 45{,}000. The 10{,}000 test images are
-kept separate from training.
+not used during training.
 
 \textbf{Rebuilding the data.} The code is at
 \url{https://github.com/ThomasArtin/FreqNet}. The data folder is not part of the
-repository. Two
-commands build it from scratch. The first, \texttt{prepare\_data.py}, downloads the
-images and writes the JPEG files. The second, \texttt{prepare\_dct.py}, extracts the
-DCT coefficients.
+repository, and two commands build it from scratch: \texttt{prepare\_data.py} downloads
+the images and writes the JPEG files, and \texttt{prepare\_dct.py} extracts the DCT
+coefficients.
+
 To check the extraction, we rebuild the Y channel from the stored coefficients and
 compare it with the normally decoded image. Over 1{,}000 test images the mean absolute
-difference is 0.63 grey levels, as reported in Milestone 1. The second script repeats
-this check on one image every time it runs.
+difference is 0.63 grey levels (Milestone 1). The second script repeats this check on
+one image every time it runs.
 
-\subsection{Baseline(s)}
-Our baseline is the CIFAR ResNet-56 of \citet{he2016deep} (0.856\,M
-parameters, 125.75\,M MACs per image). It reads the same JPEG files as the DCT model,
-decodes them to RGB pixels with \texttt{jpeglib}, and normalizes each channel with the
-mean $[0.491,0.482,0.447]$ and standard deviation $[0.245,0.243,0.261]$ of the 45{,}000
-training images.
+\subsection{Baseline}
+\label{sec:baseline}
+Our baseline is the CIFAR ResNet-56 of \citet{he2016deep}, with 0.856\,M parameters and
+125.75\,M MACs per image. It decodes the JPEG files to RGB pixels with \texttt{jpeglib}.
+Each channel is normalized with the mean $[0.491,0.482,0.447]$ and standard deviation
+$[0.245,0.243,0.261]$ of the 45{,}000 training images.
 
-\textbf{Training.} 164 epochs, batch size 128, SGD with learning rate 0.1, momentum
-0.9, weight decay $5\times10^{-4}$ and a cosine schedule, seed 42. Augmentation is a
-horizontal flip and a random shift of up to 4 pixels. The run was done on Google
-Colab (Tesla T4).
+\textbf{Training.} We use 164 epochs, batch size 128, SGD with learning rate 0.1,
+momentum 0.9 and weight decay $5\times10^{-4}$, a cosine schedule and seed 42.
+Augmentation is a horizontal flip and a random shift of up to 4 pixels. The run was
+done on Google Colab (Tesla T4).
 
 \textbf{Result and gap to the paper.} The baseline reaches 90.07\% top-1 and 99.48\%
-top-5 on the test set. The paper reports 93.03\% top-1. Our number is lower because
-our setup is still different: we train on JPEG quality 75 images, not the original
-pixels, and we use a cosine schedule with weight decay $5\times10^{-4}$, where the
-paper uses fixed learning-rate drops and $10^{-4}$. So 90.07\% is not a strict
-reproduction of the paper's setup, even though we use its 164-epoch schedule length.
-We use the same recipe for the DCT model, so the comparison shows the effect of the
-input representation. For reference, the shorter 60-epoch schedule used in our earlier
-experiments gives 89.48\% for the baseline.
+top-5 on the test set, against 93.03\% top-1 reported in the paper. Our setup differs
+in three ways: we train on JPEG quality-75 images rather than the original pixels; we
+use a cosine schedule rather than fixed learning-rate drops; and we use weight decay
+$5\times10^{-4}$ rather than $10^{-4}$.
+
+We use the paper's 164-epoch schedule length, but 90.07\% is not a strict reproduction
+of its result. The DCT model uses the same recipe (Section~\ref{sec:method}). With the
+shorter 60-epoch schedule from our earlier experiments, the baseline reaches 89.48\%.
 
 \subsection{Metrics \& Protocol}
 \textbf{Accuracy.} We report top-1 and top-5 accuracy on the 10{,}000 test images:
@@ -231,22 +232,21 @@ the highest score. We also look at the accuracy of each class with a confusion m
 multiply-adds (MACs) for one image, counted over all convolution and linear layers.
 
 \textbf{Time.} We measure the time for one image on CPU, from opening the JPEG file to
-the class scores. It has two parts. \emph{Decode} is JPEG$\to$RGB for the baseline and
+the class scores. Both models are timed in the same run on the same machine. The
+measurement has three parts. \emph{Decode} is JPEG$\to$RGB for the baseline and
 JPEG$\to$DCT coefficients for our model, both with \texttt{jpeglib}; we take the median
 of five passes over 500 test images. \emph{Inference} is one forward pass with batch
 size 1; we take the median of 50 passes after five warm-up passes. \emph{End-to-end} is
-decode plus inference. Both models are timed in the same run on the same machine.
+decode plus inference.
 
-\textbf{Fair comparison.} Both models read the same JPEG files, use the same
-train/validation split (45{,}000 and 5{,}000 images) and the same training recipe, and are tested on the
-same 10{,}000 test images. Normalization statistics come from the training images only.
-We evaluate the reported models on the 10{,}000 test images once, after training. Each
-model is trained once with seed 42, so we cannot report a standard deviation. During
-development we also ran other augmentation variants and training lengths, all
-evaluated on the same test split (Appendix~\ref{sec:log}). The reported models are the
-164-epoch flip-and-shift runs, so 90.07\% and 79.85\% are selected results and not
-single held-out ones; the 5{,}000-image validation split, which we did not use for
-that selection, gives 90.2\% for RGB and 79.8\% for the DCT model.
+\textbf{Protocol.} Normalization statistics come from the training images only. Each
+model is trained once with seed 42, so we cannot report a standard deviation. The
+reported models are evaluated once on the test set after training. During development
+we also tried other augmentation variants and training lengths, evaluated on the same
+test split (Appendix~\ref{sec:log}). The reported 164-epoch flip-and-shift models were
+chosen from these, so 90.07\% and 79.85\% are selected results rather than single
+held-out ones. On the 5{,}000-image validation split, which we did not use for that
+selection, they score 90.2\% (RGB) and 79.8\% (DCT).
 
 \section{Results}
 \label{sec:results}
@@ -270,34 +270,34 @@ DCT late-concat (ours) & 79.85 & 98.75 & 0.787 & 6.69 & 518.0 & 3188.0 & 3.3$\ti
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:main} gives the main result. The accuracy numbers are from the 164-epoch
-Colab run of 13 December (\texttt{runs/main\_enhancement\_20261213\_212233.ipynb}). The
-timings are from the 20 November run on the same CPU
-(\texttt{runs/main\_20261120\_231432.ipynb}; Tesla T4 host, Intel Xeon 2.00\,GHz, 2 cores),
-as in our Milestone 2 report; timing does not depend on the trained weights.
+Table~\ref{tab:main} gives the main result. The accuracy numbers are from the
+164-epoch Colab run of 13 December
+(\texttt{runs/main\_enhancement\_\allowbreak 20261213\_\allowbreak 212233.ipynb}). The
+timings are from the 20 November run
+(\texttt{runs/main\_\allowbreak 20261120\_\allowbreak 231432.ipynb}; Tesla T4 host,
+Intel Xeon 2.00\,GHz, 2 cores), as in our Milestone 2 report. Timing does not depend on
+the trained weights.
 
 \textbf{Accuracy.} The RGB baseline is 10.2 top-1 points better than the DCT model
 (90.07\% against 79.85\%). In top-5 the two are close (99.48\% against 98.75\%).
 
-\textbf{Training length.} We report the 164-epoch models, the schedule length used by
-\citet{he2016deep}. To isolate the effect of training length, the same models trained
-for 60 epochs reach 89.48\% (RGB) and 78.68\% (DCT), a gap of 10.8 points. Longer
-training raises both models (RGB +0.59, DCT +1.17 points) but only narrows the gap
-from 10.80 to 10.22 points, so the accuracy difference is not mainly a training-length
-effect.
+\textbf{Training length.} The 164-epoch models follow the schedule length of
+\citet{he2016deep}. For comparison, the same models trained for 60 epochs reach 89.48\%
+(RGB) and 78.68\% (DCT), a gap of 10.8 points. Longer training raises RGB by 0.59
+points and DCT by 1.17 points. The gap narrows only from 10.80 to 10.22 points, so it
+is mostly not caused by training length.
 
 \textbf{Speed.} The DCT model is about 3.3$\times$ faster end to end (3188\,$\mu$s
-against 10497\,$\mu$s) and needs 18.8$\times$ fewer multiply-adds. The gain is in the
-network, not in the decoder: reading the coefficients is a little slower than decoding
-to RGB in this run (518\,$\mu$s against 443\,$\mu$s). The DCT network is cheaper because
-it starts on a $4\times4$ grid.
+against 10497\,$\mu$s) and needs 18.8$\times$ fewer multiply-adds. Reading the
+coefficients is slightly slower than decoding to RGB in this run (518\,$\mu$s against
+443\,$\mu$s). The speed-up therefore comes from the smaller network, which starts on a
+$4\times4$ grid.
 
-\textbf{Where the DCT model fails.} Figure~\ref{fig:qual} shows the test confusion
-matrices from the 60-epoch controlled comparison; the 164-epoch models are weakest on
-the same classes. Both models are weakest on the same classes, and the DCT model is
-weaker on all of them: cat 63.7\%, dog 65.0\% and bird 72.1\%, against 78.3\%, 82.5\%
-and 84.4\% for the RGB model. The
-DCT model is best on airplane, automobile, frog, ship and truck (82.6\% to 87.4\%).
+\textbf{Per-class errors.} Figure~\ref{fig:qual} shows the test confusion matrices of
+the 60-epoch pair; the 164-epoch models are weakest on the same classes. Both models do
+worst on cat, dog and bird, and the DCT model is lower on each: cat 63.7\%, dog 65.0\%
+and bird 72.1\%, against 78.3\%, 82.5\% and 84.4\% for RGB. The DCT model does best on
+airplane, automobile, frog, ship and truck (82.6\% to 87.4\%).
 
 \begin{figure}[h]
 \centering
@@ -312,13 +312,15 @@ models.}
 
 \subsection{Ablation Studies}
 \label{sec:ablation}
-Which DCT coefficients does the model need? We retrain the DCT model on only the first
-$k$ coefficients of each $8\times8$ block, in JPEG zigzag order, so a small $k$ keeps only
-the lowest frequencies. The same $k$ is used for Y, Cb and Cr. We use $k$ = 1, 3, 6, 10,
-21 and 36, because each of these ends on a full diagonal of the block, and $k=64$ is the
-full model. Everything else is the same as the main DCT run: 164 epochs, seed 42, flip and
-shift, all on one Colab Tesla T4. Flip and shift are applied to all 64 coefficients
-before the model drops the ones it does not use.
+\textbf{Which DCT coefficients does the model need?}
+
+\emph{Method.} We retrain the DCT model using only the first $k$ coefficients of each
+$8\times8$ block in JPEG zigzag order. A small $k$ therefore keeps only the lowest
+frequencies. The same $k$ is used for Y, Cb and Cr. We use $k$ = 1, 3, 6, 10, 21 and
+36, since each ends on a full diagonal of the block; $k=64$ is the full model. All
+other settings match the main DCT run: 164 epochs, seed 42, flip and shift, on one
+Colab Tesla T4. Flip and shift are applied to all 64 coefficients before the unused
+ones are dropped.
 
 \begin{table}[h]
 \centering
@@ -351,64 +353,58 @@ zigzag coefficients kept per block, $k$. Each point is one 164-epoch training ru
 \label{fig:ablationgraph}
 \end{figure}
 
-Table~\ref{tab:ablation} and Figure~\ref{fig:ablationgraph} show that most of the useful
-information is in the low frequencies. The DC value alone ($k=1$, the mean of each block) already gives 47.4\%,
-far above the 10\% of a random guess. The first 10 coefficients reach 75.8\%. After
-that the gain is small: going from 36 to 64 coefficients adds only 0.5 points. The
-$k=64$ model in this run reaches 79.82\%, the same as the 79.85\% of our main DCT run
-within run-to-run noise. Each $k$ was trained once, with one seed.
+\emph{Results.} Table~\ref{tab:ablation} and Figure~\ref{fig:ablationgraph} show that
+most of the useful information is in the low frequencies. The DC value alone ($k=1$,
+the mean of each block) gives 47.4\%, against 10\% for a random guess. The first 10
+coefficients reach 75.8\%. Beyond that the gains are small: going from 36 to 64
+coefficients adds 0.5 points. The $k=64$ model reaches 79.82\%, within run-to-run noise
+of the 79.85\% main DCT run. Each $k$ was trained once, with one seed.
 
 \section{Discussion \& Limitations}
 \label{sec:discussion}
-\textbf{What worked.} The full pipeline works: the DCT model goes from the JPEG file to
-the class label without decoding to pixels. It is 3.3$\times$ faster end to end than
-the RGB baseline and needs 18.8$\times$ fewer MACs. The ablation gives a clear answer
-too: 36 of the 64 coefficients per block are almost enough (79.34\% against 79.82\%),
-and the first 10 already reach 75.8\%.
+\textbf{What worked.} The DCT model goes from the JPEG file to the class label without
+decoding to pixels. It is 3.3$\times$ faster end to end than the RGB baseline and needs
+18.8$\times$ fewer MACs. In the ablation, 36 of the 64 coefficients per block give
+almost the full accuracy (79.34\% against 79.82\%), and the first 10 give 75.8\%.
 
-\textbf{What did not work as hoped.} The DCT model is 10.2 top-1 points below the
-baseline. This is not a training problem: as reported in Milestone 2, the DCT model
-overfits less than the RGB model (train--validation gap of 7.0 points against 8.8).
-The cause is the input. A $32\times32$ image gives only a $4\times4$ grid of blocks,
-so the network sees 16 positions where the RGB network sees 1{,}024. The detail inside
-each block is still in the 64 coefficients, but there are few positions to work with.
-Also, reading the coefficients is not faster than decoding at this image size
-(518\,$\mu$s against 443\,$\mu$s), so all of the speed gain comes from the smaller
-network and none from the decoder.
+\textbf{What did not work.} The DCT model is 10.2 top-1 points below the baseline, and
+the gap does not seem to come from training. In the 60-epoch runs reported in Milestone
+2, the DCT model overfitted less than the RGB model: its train--validation gap was 7.0
+points against 8.8. Training length barely changes the gap (Section~\ref{sec:results}).
+The more likely reason is the input itself. A $32\times32$ image gives only a
+$4\times4$ grid of blocks, so the network has 16 spatial positions where the RGB network
+has 1{,}024. The detail inside each block is kept in its 64 coefficients, but spatial
+resolution is very low. At this image size, reading the coefficients is also not faster
+than decoding (518\,$\mu$s against 443\,$\mu$s).
 
-\textbf{Limitations.}
-\begin{itemize}[leftmargin=*, itemsep=1pt]
-  \item We used one seed only, for the main runs and for every $k$ in the ablation, so
-        we have no error bars. Differences of a few tenths of a point, such as 79.34\%
-        against 79.82\%, are within the noise we saw between two runs of the same model
-        (79.82\% and 79.85\%).
-  \item One dataset with very small images, and one JPEG setting (quality 75, 4:2:0).
-        The result may be different on larger images or at another quality.
-  \item We use 164 epochs (the paper's schedule length) with a cosine schedule, not the
-        paper's step learning-rate drops, so this is not a full replication of its
-        training schedule. The 60-epoch controlled comparison gives a gap of 10.8
-        points against 10.2 here, so the conclusion does not depend on the schedule
-        length.
-  \item 79.85\% is the best DCT model we trained; we selected its augmentation and
-        training length after comparing variants on the test split
-        (Appendix~\ref{sec:log}).
-  \item The timings are the ones measured for Milestone 2. We did not time the models
-        again for this report, and we did not time the ablation models.
-\end{itemize}
+\textbf{Limitations.} We trained each model once with one seed, for the main runs and
+for every $k$ in the ablation, so we have no error bars. Differences of a few tenths of
+a point, such as 79.34\% against 79.82\%, are within the variation we saw between two
+runs of the same model (79.82\% and 79.85\%). We used one dataset of very small images
+and one JPEG setting (quality 75, 4:2:0); results may differ on larger images or at
+other qualities. We use the paper's 164-epoch length with a cosine schedule instead of
+its step learning-rate drops, so this is not a full replication of its training
+schedule. The 60-epoch comparison gives a gap of 10.8 points against 10.2 here, so the
+conclusion does not depend on schedule length. The 79.85\% model is the best DCT model
+we trained; its augmentation and training length were selected after comparing variants
+on the test split (Appendix~\ref{sec:log}). The timings were measured for Milestone 2
+and were not repeated for this report; the ablation models were not timed.
 
 \section{Conclusion}
 \label{sec:conclusion}
 We built a pipeline that classifies CIFAR-10 images directly from the DCT coefficients
-stored in their JPEG files, and compared it with a ResNet-56 on the decoded pixels of
+stored in their JPEG files. We compared it with a ResNet-56 on the decoded pixels of
 the same files, using the 164-epoch schedule length of \citet{he2016deep}. The DCT
-model is 3.3$\times$ faster and much cheaper, but 10.2 top-1 points less accurate
-(79.85\% against 90.07\%), and the low-frequency coefficients carry most of what it
-uses. The same models trained for 60 epochs give 89.48\% and 78.68\% (a gap of 10.8
-points), so training length changes both models but barely changes the gap. With more
-time we would repeat the comparison on larger
-images, where the block grid is bigger and where our Milestone 1 measurements show
-that reading the coefficients becomes faster than a full decode (1.29$\times$ on
-Imagenette at native resolution), and we would use several seeds and JPEG qualities.
+model is 3.3$\times$ faster and needs far fewer operations, but it is 10.2 top-1 points
+less accurate (79.85\% against 90.07\%). Most of its accuracy comes from the
+low-frequency coefficients. The same models trained for 60 epochs give 89.48\% and
+78.68\%, a gap of 10.8 points, so training length raises both models but barely changes
+the gap.
+
+With more time, we would repeat the comparison on larger images. There the block grid
+is larger, and our Milestone 1 measurements show that reading the coefficients is
+faster than a full decode (1.29$\times$ on Imagenette at native resolution). We would
+also use several seeds and JPEG qualities.
 
 \appendix
 \section{Complete Experiment Log}
@@ -502,6 +498,7 @@ configurations show the mean. Dashed lines mark the 164-epoch RGB and DCT result
 \end{itemize}
 }
 
+\clearpage
 \section*{Individual Contributions}
 \label{sec:contributions}
 \begin{itemize}[leftmargin=*, itemsep=1pt]
