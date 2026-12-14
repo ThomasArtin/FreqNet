@@ -14,7 +14,9 @@
 \usepackage{hyperref}
 \hypersetup{colorlinks=true, linkcolor=blue!50!black, citecolor=blue!50!black, urlcolor=blue!50!black}
 \usepackage{enumitem}
-\usepackage{xcolor}
+\usepackage[table]{xcolor}
+\definecolor{tablehead}{HTML}{E8ECF2}
+\definecolor{tablealt}{HTML}{F7F8FA}
 \usepackage{caption}
 \usepackage{subcaption}
 
@@ -323,9 +325,12 @@ before the model drops the ones it does not use.
 \caption{Frequency-band ablation: test accuracy of the DCT model when it keeps only the
 first $k$ zigzag coefficients of each block.}
 \label{tab:ablation}
+\footnotesize
+\setlength{\tabcolsep}{6pt}
+{\rowcolors{2}{tablealt}{white}
 \begin{tabular}{@{}rcc@{}}
-\toprule
-$k$ & Top-1 (\%) & Top-5 (\%) \\
+\rowcolor{tablehead}
+\textbf{$k$} & \textbf{Top-1 (\%)} & \textbf{Top-5 (\%)} \\
 \midrule
 1  & 47.38 & 90.01 \\
 3  & 63.67 & 95.88 \\
@@ -335,11 +340,19 @@ $k$ & Top-1 (\%) & Top-5 (\%) \\
 36 & 79.34 & 98.65 \\
 64 & 79.82 & 98.62 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
-Table~\ref{tab:ablation} shows that most of the useful information is in the low
-frequencies. The DC value alone ($k=1$, the mean of each block) already gives 47.4\%,
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{figures/ablation_graph.pdf}
+\caption{Test top-1 accuracy of the DCT model against the number of low-frequency
+zigzag coefficients kept per block, $k$. Each point is one 164-epoch training run.}
+\label{fig:ablationgraph}
+\end{figure}
+
+Table~\ref{tab:ablation} and Figure~\ref{fig:ablationgraph} show that most of the useful
+information is in the low frequencies. The DC value alone ($k=1$, the mean of each block) already gives 47.4\%,
 far above the 10\% of a random guess. The first 10 coefficients reach 75.8\%. After
 that the gain is small: going from 36 to 64 coefficients adds only 0.5 points. The
 $k=64$ model in this run reaches 79.82\%, the same as the 79.85\% of our main DCT run
@@ -400,45 +413,56 @@ Imagenette at native resolution), and we would use several seeds and JPEG qualit
 \appendix
 \section{Complete Experiment Log}
 \label{sec:log}
-Table~\ref{tab:allruns} lists every training configuration in the \texttt{runs/} folder.
-Each row is one configuration; runs that repeat the same configuration (local and Colab,
-or bug-fix iterations) are grouped, and the notebooks below the table identify every
-file. Validation is the final 5{,}000-image validation accuracy; ranges give the minimum
-and maximum across repeats. The 30-epoch runs were development runs used to choose the
-augmentation and schedule; we report them for completeness but do not use them in the
-main comparison. The 164-epoch rows are the models reported in the main comparison; the
-60-epoch rows form the controlled short-schedule comparison
-(Section~\ref{sec:results}). The ablation row summarises the seven $k$ values of
-Table~\ref{tab:ablation}.
+Table~\ref{tab:allruns} and Figure~\ref{fig:experimentsgraph} list every training
+configuration in the \texttt{runs/} folder, in one section and sorted from highest to
+lowest test top-1 accuracy, with the number of epochs in parentheses. Each row is one configuration; runs that repeat the same
+configuration (local and Colab, or bug-fix iterations) are grouped, and the notebooks
+below the table identify every file. Validation is the final 5{,}000-image validation
+accuracy; ranges give the minimum and maximum across repeats. The 30-epoch runs were
+development runs used to choose the augmentation and schedule; we report them for
+completeness but do not use them in the main comparison. The 164-epoch rows are the
+models reported in the main comparison; the 60-epoch rows form the controlled
+short-schedule comparison (Section~\ref{sec:results}). The seven frequency-band
+ablation runs are reported separately in Table~\ref{tab:ablation}.
 
 \begin{table}[h]
 \centering
-\caption{All experiments in \texttt{runs/}. ``Noise'' is uniform dequantization noise,
-``exact shift'' uses odd-pixel shifts with requantization to the JPEG grid.}
+\caption{All experiments in \texttt{runs/}, sorted by test top-1 accuracy (descending).
+Epoch counts are in parentheses. ``Noise'' is uniform dequantization noise, ``exact
+shift'' uses odd-pixel shifts with requantization to the JPEG grid.}
 \label{tab:allruns}
 \footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}llcrr@{}}
-\toprule
-\textbf{Model} & \textbf{Setting} & \textbf{Epochs} & \textbf{Val (\%)} & \textbf{Top-1 (\%)} \\
+\setlength{\tabcolsep}{6pt}
+{\rowcolors{2}{tablealt}{white}
+\begin{tabular}{@{}lrr@{}}
+\rowcolor{tablehead}
+\textbf{Experiment} & \textbf{Val (\%)} & \textbf{Top-1 (\%)} \\
 \midrule
-RGB & no augmentation & 30 & 85.8--86.5 & 85.68--85.98 \\
-RGB & flip & 30 & 86.0--86.5 & 85.10--86.07 \\
-RGB & flip + shift & 30 & 87.9 & 87.48 \\
-RGB & flip + shift & 60 & 90.1 & 89.48 \\
-RGB & flip + shift & 164 & 90.2 & 90.07 \\
-\midrule
-DCT & flip & 30 & 68.5--69.5 & 67.87--69.36 \\
-DCT & flip + shift & 30 & 76.5 & 76.75 \\
-DCT & flip + dequant noise & 30 & 70.7 & 69.79 \\
-DCT & flip + shift + dequant noise & 30 & 76.5 & 76.34 \\
-DCT & flip + shift & 60 & 79.3 & 78.68 \\
-DCT & flip + shift & 164 & 79.8 & 79.85 \\
-DCT & flip + exact shift & 60 & 78.2 & 77.99 \\
-DCT & flip + shift, $k$ bands & 164 & 46.8--80.1 & 47.38--79.82 \\
+RGB, flip + shift (164 epochs) & 90.2 & 90.07 \\
+RGB, flip + shift (60 epochs) & 90.1 & 89.48 \\
+RGB, flip + shift (30 epochs) & 87.9 & 87.48 \\
+RGB, no augmentation (30 epochs) & 85.8--86.5 & 85.68--85.98 \\
+RGB, flip (30 epochs) & 86.0--86.5 & 85.10--86.07 \\
+DCT, flip + shift (164 epochs) & 79.8 & 79.85 \\
+DCT, flip + shift (60 epochs) & 79.3 & 78.68 \\
+DCT, flip + exact shift (60 epochs) & 78.2 & 77.99 \\
+DCT, flip + shift (30 epochs) & 76.5 & 76.75 \\
+DCT, flip + shift + dequant noise (30 epochs) & 76.5 & 76.34 \\
+DCT, flip + dequant noise (30 epochs) & 70.7 & 69.79 \\
+DCT, flip only (30 epochs) & 68.5--69.5 & 67.87--69.36 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{figures/experiments_graph.pdf}
+\caption{Test top-1 accuracy of every training configuration in \texttt{runs/}, sorted
+from highest to lowest, with epochs in parentheses. Filled markers are the
+configurations used in the report; open markers are rejected variants; repeated
+configurations show the mean. Dashed lines mark the 164-epoch RGB and DCT results.}
+\label{fig:experimentsgraph}
+\end{figure}
 
 {\footnotesize\sloppy
 \begin{itemize}[leftmargin=*, itemsep=1pt]
@@ -482,11 +506,14 @@ DCT & flip + shift, $k$ bands & 164 & 46.8--80.1 & 47.38--79.82 \\
 \label{sec:contributions}
 \begin{itemize}[leftmargin=*, itemsep=1pt]
   \item \textbf{Ahmed Hossam (Student A, data and baseline):} the CIFAR-10 to JPEG
-        pipeline, the DCT extraction and its checks, the RGB ResNet-56 baseline, and
-        the Dataset, Baseline and Related Work sections.
+        pipeline, the DCT extraction and its checks, the RGB ResNet-56 baseline
+        (including the 60-epoch run), the original 60-epoch frequency-band ablation,
+        and the Dataset, Baseline and Related Work sections.
   \item \textbf{Thomas Joseph (Student B, model):} the design and code of the DCT
-        late-concatenation model, the training loop, the DCT-domain augmentations and
-        the 60-epoch DCT classifier.
+        late-concatenation model, the training loop, the DCT-domain augmentations,
+        the 60-epoch DCT classifier, the final 164-epoch training runs, the
+        164-epoch frequency-band ablation, the experiments graph and the backup
+        results table.
   \item \textbf{Mostafa Ashraf (Student C, evaluation):} the accuracy and speed
         comparison protocol, and the comparison table, curves and confusion matrices.
 \end{itemize}
