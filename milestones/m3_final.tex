@@ -14,7 +14,9 @@
 \usepackage{hyperref}
 \hypersetup{colorlinks=true, linkcolor=blue!50!black, citecolor=blue!50!black, urlcolor=blue!50!black}
 \usepackage{enumitem}
-\usepackage{xcolor}
+\usepackage[table]{xcolor}
+\definecolor{tablehead}{HTML}{E8ECF2}
+\definecolor{tablealt}{HTML}{F7F8FA}
 \usepackage{caption}
 \usepackage{subcaption}
 
@@ -36,15 +38,16 @@
 JPEG files already store images as DCT coefficients, so decoding them to pixels before
 classification is extra work. We test whether a network can classify CIFAR-10 images
 directly from these coefficients, and what this costs in accuracy. We save CIFAR-10 as
-JPEG (quality 75, 4:2:0) and train two models on the same files with the same 60-epoch
-recipe: a ResNet-56 on the decoded RGB pixels, and a late-concatenation DCT model that
+JPEG (quality 75, 4:2:0) and train two models on the same files with the same 164-epoch
+recipe (the schedule length used by \citet{he2016deep}): a ResNet-56 on the decoded RGB
+pixels, and a late-concatenation DCT model that
 reads the luma and chroma coefficients without decoding. On the 10{,}000 test images the
-RGB baseline reaches 89.48\% top-1 and the DCT model 78.68\%, a gap of 10.8 points. On
+RGB baseline reaches 90.07\% top-1 and the DCT model 79.85\%, a gap of 10.2 points. On
 the same CPU the DCT model is 3.3$\times$ faster from file to prediction and needs
 18.8$\times$ fewer multiply-adds. A frequency-band ablation shows that the low
 frequencies carry most of the information: with only the first 10 of the 64
-coefficients per block the DCT model still reaches 74.2\%, and going from 36 to 64
-coefficients adds only 0.6 points. At this image size the DCT input is a $4\times4$
+coefficients per block the DCT model still reaches 75.8\%, and going from 36 to 64
+coefficients adds only 0.5 points. At this image size the DCT input is a $4\times4$
 grid of blocks, which gives a clear speed gain but loses spatial detail.
 \end{abstract}
 
@@ -74,9 +77,9 @@ What we did:
 \end{itemize}
 
 \textbf{Summary of results.} The DCT model is 3.3$\times$ faster end to end and needs
-18.8$\times$ fewer multiply-adds, but it is 10.8 top-1 points less accurate than the
-RGB baseline (78.68\% against 89.48\%). The ablation shows that the first 10
-low-frequency coefficients of each block are enough to reach 74.2\%.
+18.8$\times$ fewer multiply-adds, but it is 10.2 top-1 points less accurate than the
+RGB baseline (79.85\% against 90.07\%). The ablation shows that the first 10
+low-frequency coefficients of each block are enough to reach 75.8\%.
 
 \section{Related Work}
 \label{sec:related}
@@ -138,7 +141,7 @@ performed. The model has 0.787\,M parameters and 6.69\,M MACs per image, against
 at $4\times4$ spatial resolution instead of $32\times32$.
 
 \textbf{Training.} The loss is cross-entropy. The recipe is the same as for the RGB
-baseline (Section~\ref{sec:setup}): 60 epochs, batch size 128, SGD with learning rate
+baseline (Section~\ref{sec:setup}): 164 epochs, batch size 128, SGD with learning rate
 0.1, momentum 0.9, weight decay $5\times10^{-4}$, a cosine schedule and seed 42.
 
 \textbf{Augmentation on coefficients.} We use the same two augmentations as the
@@ -201,20 +204,20 @@ decodes them to RGB pixels with \texttt{jpeglib}, and normalizes each channel wi
 mean $[0.491,0.482,0.447]$ and standard deviation $[0.245,0.243,0.261]$ of the 45{,}000
 training images.
 
-\textbf{Training.} 60 epochs, batch size 128, SGD with learning rate 0.1, momentum
+\textbf{Training.} 164 epochs, batch size 128, SGD with learning rate 0.1, momentum
 0.9, weight decay $5\times10^{-4}$ and a cosine schedule, seed 42. Augmentation is a
 horizontal flip and a random shift of up to 4 pixels. The run was done on Google
 Colab (Tesla T4).
 
-\textbf{Result and gap to the paper.} The baseline reaches 89.48\% top-1 and 99.57\%
+\textbf{Result and gap to the paper.} The baseline reaches 90.07\% top-1 and 99.48\%
 top-5 on the test set. The paper reports 93.03\% top-1. Our number is lower because
-our setup is different, and we changed it on purpose: we train on JPEG quality 75
-images, not the original pixels; we train for 60 epochs, not about 164; and we use a
-cosine schedule with weight decay $5\times10^{-4}$, where the paper uses fixed
-learning-rate drops and $10^{-4}$. So 89.48\% is not a reproduction of the paper's
-setup. We chose 60 epochs to fit our Colab budget, and we use the same recipe for the
-DCT model, so the comparison shows the effect of the input representation and not of
-the training length.
+our setup is still different: we train on JPEG quality 75 images, not the original
+pixels, and we use a cosine schedule with weight decay $5\times10^{-4}$, where the
+paper uses fixed learning-rate drops and $10^{-4}$. So 90.07\% is not a strict
+reproduction of the paper's setup, even though we use its 164-epoch schedule length.
+We use the same recipe for the DCT model, so the comparison shows the effect of the
+input representation. For reference, the shorter 60-epoch schedule used in our earlier
+experiments gives 89.48\% for the baseline.
 
 \subsection{Metrics \& Protocol}
 \textbf{Accuracy.} We report top-1 and top-5 accuracy on the 10{,}000 test images:
@@ -238,13 +241,12 @@ decode plus inference. Both models are timed in the same run on the same machine
 train/validation split (45{,}000 and 5{,}000 images) and the same training recipe, and are tested on the
 same 10{,}000 test images. Normalization statistics come from the training images only.
 We evaluate the reported models on the 10{,}000 test images once, after training. Each
-model is trained once with seed 42, so we cannot report a standard deviation. As
-stated in Milestone 2, we also ran other DCT augmentation variants and other training
-lengths during development, all evaluated on the same test split
-(Appendix~\ref{sec:log}). The 60-epoch flip-and-shift model is the best DCT model we
-trained, so 78.68\% is a selected result and not a single held-out one; the
-5{,}000-image validation split, which we did not use for that selection, gives 79.3\%
-for the same model.
+model is trained once with seed 42, so we cannot report a standard deviation. During
+development we also ran other augmentation variants and training lengths, all
+evaluated on the same test split (Appendix~\ref{sec:log}). The reported models are the
+164-epoch flip-and-shift runs, so 90.07\% and 79.85\% are selected results and not
+single held-out ones; the 5{,}000-image validation split, which we did not use for
+that selection, gives 90.2\% for RGB and 79.8\% for the DCT model.
 
 \section{Results}
 \label{sec:results}
@@ -262,19 +264,27 @@ inference with batch size 1.}
 \textbf{Method} & \textbf{Top-1} & \textbf{Top-5} & \textbf{Params} & \textbf{MACs} & \textbf{Decode} & \textbf{End-to-end} & \textbf{Speedup} \\
  & (\%) & (\%) & (M) & (M) & ($\mu$s) & ($\mu$s) & \\
 \midrule
-RGB ResNet-56 (baseline) & 89.48 & 99.57 & 0.856 & 125.75 & 443.0 & 10497.1 & 1.0$\times$ \\
-DCT late-concat (ours) & 78.68 & 98.82 & 0.787 & 6.69 & 518.0 & 3188.0 & 3.3$\times$ \\
+RGB ResNet-56 (baseline) & 90.07 & 99.48 & 0.856 & 125.75 & 443.0 & 10497.1 & 1.0$\times$ \\
+DCT late-concat (ours) & 79.85 & 98.75 & 0.787 & 6.69 & 518.0 & 3188.0 & 3.3$\times$ \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-Table~\ref{tab:main} gives the main result. The accuracy numbers are from the 60-epoch
-Colab runs of 13 November. The timings are from the 20 November run on the same CPU
+Table~\ref{tab:main} gives the main result. The accuracy numbers are from the 164-epoch
+Colab run of 13 December (\texttt{runs/main\_enhancement\_20261213\_212233.ipynb}). The
+timings are from the 20 November run on the same CPU
 (\texttt{runs/main\_20261120\_231432.ipynb}; Tesla T4 host, Intel Xeon 2.00\,GHz, 2 cores),
 as in our Milestone 2 report; timing does not depend on the trained weights.
 
-\textbf{Accuracy.} The RGB baseline is 10.8 top-1 points better than the DCT model
-(89.48\% against 78.68\%). In top-5 the two are close (99.57\% against 98.82\%).
+\textbf{Accuracy.} The RGB baseline is 10.2 top-1 points better than the DCT model
+(90.07\% against 79.85\%). In top-5 the two are close (99.48\% against 98.75\%).
+
+\textbf{Training length.} We report the 164-epoch models, the schedule length used by
+\citet{he2016deep}. To isolate the effect of training length, the same models trained
+for 60 epochs reach 89.48\% (RGB) and 78.68\% (DCT), a gap of 10.8 points. Longer
+training raises both models (RGB +0.59, DCT +1.17 points) but only narrows the gap
+from 10.80 to 10.22 points, so the accuracy difference is not mainly a training-length
+effect.
 
 \textbf{Speed.} The DCT model is about 3.3$\times$ faster end to end (3188\,$\mu$s
 against 10497\,$\mu$s) and needs 18.8$\times$ fewer multiply-adds. The gain is in the
@@ -283,18 +293,20 @@ to RGB in this run (518\,$\mu$s against 443\,$\mu$s). The DCT network is cheaper
 it starts on a $4\times4$ grid.
 
 \textbf{Where the DCT model fails.} Figure~\ref{fig:qual} shows the test confusion
-matrices. Both models are weakest on the same classes, and the DCT model is weaker on
-all of them: cat 63.7\%, dog 65.0\% and bird 72.1\%, against 78.3\%, 82.5\% and 84.4\%
-for the RGB model. The
+matrices from the 60-epoch controlled comparison; the 164-epoch models are weakest on
+the same classes. Both models are weakest on the same classes, and the DCT model is
+weaker on all of them: cat 63.7\%, dog 65.0\% and bird 72.1\%, against 78.3\%, 82.5\%
+and 84.4\% for the RGB model. The
 DCT model is best on airplane, automobile, frog, ship and truck (82.6\% to 87.4\%).
 
 \begin{figure}[h]
 \centering
 \includegraphics[width=0.48\linewidth]{figures/rgb_60_cm.png}
 \includegraphics[width=0.48\linewidth]{figures/dct_shift_cm.png}
-\caption{Test confusion matrices on the 10{,}000 test images (rows: true class, columns:
-predicted class). Left: RGB ResNet-56. Right: DCT model. Values off the diagonal are
-mistakes. Cat and dog are the weakest classes of both models.}
+\caption{Test confusion matrices of the 60-epoch pair on the 10{,}000 test images
+(rows: true class, columns: predicted class). Left: RGB ResNet-56. Right: DCT model.
+Values off the diagonal are mistakes. Cat and dog are the weakest classes of both
+models.}
 \label{fig:qual}
 \end{figure}
 
@@ -304,7 +316,7 @@ Which DCT coefficients does the model need? We retrain the DCT model on only the
 $k$ coefficients of each $8\times8$ block, in JPEG zigzag order, so a small $k$ keeps only
 the lowest frequencies. The same $k$ is used for Y, Cb and Cr. We use $k$ = 1, 3, 6, 10,
 21 and 36, because each of these ends on a full diagonal of the block, and $k=64$ is the
-full model. Everything else is the same as the main DCT run: 60 epochs, seed 42, flip and
+full model. Everything else is the same as the main DCT run: 164 epochs, seed 42, flip and
 shift, all on one Colab Tesla T4. Flip and shift are applied to all 64 coefficients
 before the model drops the ones it does not use.
 
@@ -313,37 +325,48 @@ before the model drops the ones it does not use.
 \caption{Frequency-band ablation: test accuracy of the DCT model when it keeps only the
 first $k$ zigzag coefficients of each block.}
 \label{tab:ablation}
+\footnotesize
+\setlength{\tabcolsep}{6pt}
+{\rowcolors{2}{tablealt}{white}
 \begin{tabular}{@{}rcc@{}}
-\toprule
-$k$ & Top-1 (\%) & Top-5 (\%) \\
+\rowcolor{tablehead}
+\textbf{$k$} & \textbf{Top-1 (\%)} & \textbf{Top-5 (\%)} \\
 \midrule
-1  & 48.57 & 91.40 \\
-3  & 64.06 & 96.41 \\
-6  & 70.13 & 97.43 \\
-10 & 74.20 & 98.21 \\
-21 & 77.28 & 98.51 \\
-36 & 78.32 & 98.81 \\
-64 & 78.88 & 98.81 \\
+1  & 47.38 & 90.01 \\
+3  & 63.67 & 95.88 \\
+6  & 71.29 & 97.32 \\
+10 & 75.80 & 98.04 \\
+21 & 78.57 & 98.62 \\
+36 & 79.34 & 98.65 \\
+64 & 79.82 & 98.62 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
-Table~\ref{tab:ablation} shows that most of the useful information is in the low
-frequencies. The DC value alone ($k=1$, the mean of each block) already gives 48.6\%,
-far above the 10\% of a random guess. The first 10 coefficients reach 74.2\%. After
-that the gain is small: going from 36 to 64 coefficients adds only 0.6 points. The
-$k=64$ model in this run reaches 78.88\%, 0.2 points above the 78.68\% of our main DCT
-run, which we see as normal run-to-run noise. Each $k$ was trained once, with one seed.
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{figures/ablation_graph.pdf}
+\caption{Test top-1 accuracy of the DCT model against the number of low-frequency
+zigzag coefficients kept per block, $k$. Each point is one 164-epoch training run.}
+\label{fig:ablationgraph}
+\end{figure}
+
+Table~\ref{tab:ablation} and Figure~\ref{fig:ablationgraph} show that most of the useful
+information is in the low frequencies. The DC value alone ($k=1$, the mean of each block) already gives 47.4\%,
+far above the 10\% of a random guess. The first 10 coefficients reach 75.8\%. After
+that the gain is small: going from 36 to 64 coefficients adds only 0.5 points. The
+$k=64$ model in this run reaches 79.82\%, the same as the 79.85\% of our main DCT run
+within run-to-run noise. Each $k$ was trained once, with one seed.
 
 \section{Discussion \& Limitations}
 \label{sec:discussion}
 \textbf{What worked.} The full pipeline works: the DCT model goes from the JPEG file to
 the class label without decoding to pixels. It is 3.3$\times$ faster end to end than
 the RGB baseline and needs 18.8$\times$ fewer MACs. The ablation gives a clear answer
-too: 36 of the 64 coefficients per block are almost enough (78.32\% against 78.88\%),
-and the first 10 already reach 74.2\%.
+too: 36 of the 64 coefficients per block are almost enough (79.34\% against 79.82\%),
+and the first 10 already reach 75.8\%.
 
-\textbf{What did not work as hoped.} The DCT model is 10.8 top-1 points below the
+\textbf{What did not work as hoped.} The DCT model is 10.2 top-1 points below the
 baseline. This is not a training problem: as reported in Milestone 2, the DCT model
 overfits less than the RGB model (train--validation gap of 7.0 points against 8.8).
 The cause is the input. A $32\times32$ image gives only a $4\times4$ grid of blocks,
@@ -356,14 +379,17 @@ network and none from the decoder.
 \textbf{Limitations.}
 \begin{itemize}[leftmargin=*, itemsep=1pt]
   \item We used one seed only, for the main runs and for every $k$ in the ablation, so
-        we have no error bars. Differences of a few tenths of a point, such as 78.32\%
-        against 78.88\%, are within the noise we saw between two runs of the same model
-        (78.68\% and 78.88\%).
+        we have no error bars. Differences of a few tenths of a point, such as 79.34\%
+        against 79.82\%, are within the noise we saw between two runs of the same model
+        (79.82\% and 79.85\%).
   \item One dataset with very small images, and one JPEG setting (quality 75, 4:2:0).
         The result may be different on larger images or at another quality.
-  \item 60 epochs with a cosine schedule, not the longer schedule of
-        \citet{he2016deep}, so both models are below what a longer training could give.
-  \item 78.68\% is the best DCT model we trained; we selected its augmentation and
+  \item We use 164 epochs (the paper's schedule length) with a cosine schedule, not the
+        paper's step learning-rate drops, so this is not a full replication of its
+        training schedule. The 60-epoch controlled comparison gives a gap of 10.8
+        points against 10.2 here, so the conclusion does not depend on the schedule
+        length.
+  \item 79.85\% is the best DCT model we trained; we selected its augmentation and
         training length after comparing variants on the test split
         (Appendix~\ref{sec:log}).
   \item The timings are the ones measured for Milestone 2. We did not time the models
@@ -374,9 +400,12 @@ network and none from the decoder.
 \label{sec:conclusion}
 We built a pipeline that classifies CIFAR-10 images directly from the DCT coefficients
 stored in their JPEG files, and compared it with a ResNet-56 on the decoded pixels of
-the same files. The DCT model is 3.3$\times$ faster and much cheaper, but 10.8 top-1
-points less accurate (78.68\% against 89.48\%), and the low-frequency coefficients
-carry most of what it uses. With more time we would repeat the comparison on larger
+the same files, using the 164-epoch schedule length of \citet{he2016deep}. The DCT
+model is 3.3$\times$ faster and much cheaper, but 10.2 top-1 points less accurate
+(79.85\% against 90.07\%), and the low-frequency coefficients carry most of what it
+uses. The same models trained for 60 epochs give 89.48\% and 78.68\% (a gap of 10.8
+points), so training length changes both models but barely changes the gap. With more
+time we would repeat the comparison on larger
 images, where the block grid is bigger and where our Milestone 1 measurements show
 that reading the coefficients becomes faster than a full decode (1.29$\times$ on
 Imagenette at native resolution), and we would use several seeds and JPEG qualities.
@@ -384,41 +413,56 @@ Imagenette at native resolution), and we would use several seeds and JPEG qualit
 \appendix
 \section{Complete Experiment Log}
 \label{sec:log}
-Table~\ref{tab:allruns} lists every training configuration in the \texttt{runs/} folder.
-Each row is one configuration; runs that repeat the same configuration (local and Colab,
-or bug-fix iterations) are grouped, and the notebooks below the table identify every
-file. Validation is the final 5{,}000-image validation accuracy; ranges give the minimum
-and maximum across repeats. The 30-epoch runs were development runs used to choose the
-augmentation and schedule; we report them for completeness but do not use them in the
-main comparison. The ablation row summarises the seven $k$ values of
-Table~\ref{tab:ablation}.
+Table~\ref{tab:allruns} and Figure~\ref{fig:experimentsgraph} list every training
+configuration in the \texttt{runs/} folder, in one section and sorted from highest to
+lowest test top-1 accuracy, with the number of epochs in parentheses. Each row is one configuration; runs that repeat the same
+configuration (local and Colab, or bug-fix iterations) are grouped, and the notebooks
+below the table identify every file. Validation is the final 5{,}000-image validation
+accuracy; ranges give the minimum and maximum across repeats. The 30-epoch runs were
+development runs used to choose the augmentation and schedule; we report them for
+completeness but do not use them in the main comparison. The 164-epoch rows are the
+models reported in the main comparison; the 60-epoch rows form the controlled
+short-schedule comparison (Section~\ref{sec:results}). The seven frequency-band
+ablation runs are reported separately in Table~\ref{tab:ablation}.
 
 \begin{table}[h]
 \centering
-\caption{All experiments in \texttt{runs/}. ``Noise'' is uniform dequantization noise,
-``exact shift'' uses odd-pixel shifts with requantization to the JPEG grid.}
+\caption{All experiments in \texttt{runs/}, sorted by test top-1 accuracy (descending).
+Epoch counts are in parentheses. ``Noise'' is uniform dequantization noise, ``exact
+shift'' uses odd-pixel shifts with requantization to the JPEG grid.}
 \label{tab:allruns}
 \footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{@{}llcrr@{}}
-\toprule
-\textbf{Model} & \textbf{Setting} & \textbf{Epochs} & \textbf{Val (\%)} & \textbf{Top-1 (\%)} \\
+\setlength{\tabcolsep}{6pt}
+{\rowcolors{2}{tablealt}{white}
+\begin{tabular}{@{}lrr@{}}
+\rowcolor{tablehead}
+\textbf{Experiment} & \textbf{Val (\%)} & \textbf{Top-1 (\%)} \\
 \midrule
-RGB & no augmentation & 30 & 85.8--86.5 & 85.68--85.98 \\
-RGB & flip & 30 & 86.0--86.5 & 85.10--86.07 \\
-RGB & flip + shift & 30 & 87.9 & 87.48 \\
-RGB & flip + shift & 60 & 90.1 & 89.48 \\
-\midrule
-DCT & flip & 30 & 68.5--69.5 & 67.87--69.36 \\
-DCT & flip + shift & 30 & 76.5 & 76.75 \\
-DCT & flip + dequant noise & 30 & 70.7 & 69.79 \\
-DCT & flip + shift + dequant noise & 30 & 76.5 & 76.34 \\
-DCT & flip + shift & 60 & 79.3 & 78.68 \\
-DCT & flip + exact shift & 60 & 78.2 & 77.99 \\
-DCT & flip + shift, $k$ bands & 60 & 48.9--78.7 & 48.57--78.88 \\
+RGB, flip + shift (164 epochs) & 90.2 & 90.07 \\
+RGB, flip + shift (60 epochs) & 90.1 & 89.48 \\
+RGB, flip + shift (30 epochs) & 87.9 & 87.48 \\
+RGB, no augmentation (30 epochs) & 85.8--86.5 & 85.68--85.98 \\
+RGB, flip (30 epochs) & 86.0--86.5 & 85.10--86.07 \\
+DCT, flip + shift (164 epochs) & 79.8 & 79.85 \\
+DCT, flip + shift (60 epochs) & 79.3 & 78.68 \\
+DCT, flip + exact shift (60 epochs) & 78.2 & 77.99 \\
+DCT, flip + shift (30 epochs) & 76.5 & 76.75 \\
+DCT, flip + shift + dequant noise (30 epochs) & 76.5 & 76.34 \\
+DCT, flip + dequant noise (30 epochs) & 70.7 & 69.79 \\
+DCT, flip only (30 epochs) & 68.5--69.5 & 67.87--69.36 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{figures/experiments_graph.pdf}
+\caption{Test top-1 accuracy of every training configuration in \texttt{runs/}, sorted
+from highest to lowest, with epochs in parentheses. Filled markers are the
+configurations used in the report; open markers are rejected variants; repeated
+configurations show the mean. Dashed lines mark the 164-epoch RGB and DCT results.}
+\label{fig:experimentsgraph}
+\end{figure}
 
 {\footnotesize\sloppy
 \begin{itemize}[leftmargin=*, itemsep=1pt]
@@ -448,8 +492,11 @@ DCT & flip + shift, $k$ bands & 60 & 48.9--78.7 & 48.57--78.88 \\
         \texttt{main\_shift\_60\_20261113\_231518}.
   \item \textbf{DCT, 60 ep, flip + exact shift:}
         \texttt{main\_shift\_exact\_60\_20261113\_235640}.
-  \item \textbf{Band ablation (60 ep, flip + shift):}
-        \texttt{main\_ablation\_bands\_20261212\_152754}.
+  \item \textbf{RGB and DCT, 164 ep, flip + shift:}
+        \texttt{main\_enhancement\_20261213\_212233}.
+  \item \textbf{Band ablation (164 ep, flip + shift):}
+        \texttt{main\_ablation\_bands\_164\_20261213\_232604}
+        (60-epoch version: \texttt{main\_ablation\_bands\_20261212\_152754}).
   \item \textbf{Timing:} \texttt{main\_20261120\_231432} (the same run as the
         30-epoch RGB/DCT entry above).
 \end{itemize}
@@ -459,11 +506,14 @@ DCT & flip + shift, $k$ bands & 60 & 48.9--78.7 & 48.57--78.88 \\
 \label{sec:contributions}
 \begin{itemize}[leftmargin=*, itemsep=1pt]
   \item \textbf{Ahmed Hossam (Student A, data and baseline):} the CIFAR-10 to JPEG
-        pipeline, the DCT extraction and its checks, the RGB ResNet-56 baseline, and
-        the Dataset, Baseline and Related Work sections.
+        pipeline, the DCT extraction and its checks, the RGB ResNet-56 baseline
+        (including the 60-epoch run), the original 60-epoch frequency-band ablation,
+        and the Dataset, Baseline and Related Work sections.
   \item \textbf{Thomas Joseph (Student B, model):} the design and code of the DCT
-        late-concatenation model, the training loop, the DCT-domain augmentations and
-        the 60-epoch DCT classifier.
+        late-concatenation model, the training loop, the DCT-domain augmentations,
+        the 60-epoch DCT classifier, the final 164-epoch training runs, the
+        164-epoch frequency-band ablation, the experiments graph and the backup
+        results table.
   \item \textbf{Mostafa Ashraf (Student C, evaluation):} the accuracy and speed
         comparison protocol, and the comparison table, curves and confusion matrices.
 \end{itemize}
