@@ -412,7 +412,7 @@ figcaption {
 
 .verdict {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 16px;
   margin-top: 22px;
 }
@@ -461,12 +461,24 @@ figcaption {
   color: var(--wrong);
 }
 
+.speedup-card {
+  border-left: 3px solid var(--orange);
+}
+
+.speedup-card strong {
+  color: var(--orange);
+}
+
 .summary {
   margin: 18px 0 0;
   text-align: center;
   font-size: 12px;
   color: var(--muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.summary:empty {
+  display: none;
 }
 
 .overlay {

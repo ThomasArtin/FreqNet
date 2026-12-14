@@ -34,6 +34,10 @@ def main():
             top5_sum = sum(item["prob"] for item in prediction["top5"])
             assert 0.0 < top5_sum <= 1.0 + 1e-5
             assert prediction["end_to_end_ms"] > 0
+        expected_speedup = (
+            result["rgb"]["end_to_end_ms"] / result["dct"]["end_to_end_ms"]
+        )
+        assert result["timing"]["speedup"] == expected_speedup
         assert result["rgb"]["decoded_image"].startswith("data:image/png;base64,")
         assert result["dct"]["y_heatmap"].startswith("data:image/png;base64,")
         assert result["dct"]["y_reconstructed"].startswith("data:image/png;base64,")

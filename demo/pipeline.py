@@ -3,7 +3,6 @@
 import base64
 import io
 import json
-import statistics
 import sys
 import threading
 import time
@@ -112,26 +111,6 @@ def load_models(rgb_path, dct_path, device):
 def synchronize(device):
     if device.type == "mps":
         torch.mps.synchronize()
-
-
-def median_ms(fn, repeats=3):
-    values = []
-    for _ in range(repeats):
-        started = time.perf_counter()
-        fn()
-        values.append((time.perf_counter() - started) * 1000)
-    return statistics.median(values)
-
-
-def median_gpu_ms(fn, device, repeats=5):
-    values = []
-    with torch.inference_mode():
-        for _ in range(repeats):
-            started = time.perf_counter()
-            fn()
-            synchronize(device)
-            values.append((time.perf_counter() - started) * 1000)
-    return statistics.median(values)
 
 
 def png_uri(array, scale=8, mode=None):
@@ -370,18 +349,18 @@ class DemoState:
         path = self.index.resolve(self.index.relative(path))
         true_label = path.parent.name
 
-        decode_rgb_ms = median_ms(
-            lambda: jpeglib.read_spatial(str(path)).spatial, repeats=3
-        )
+        started = time.perf_counter()
         pixels = jpeglib.read_spatial(str(path)).spatial
-        decode_dct_ms = median_ms(lambda: read_dct(path), repeats=3)
-        y, cb, cr = read_dct(path)
-
+        decode_rgb_ms = (time.perf_counter() - started) * 1000
         if pixels.shape != (32, 32, 3):
             raise ValueError(
                 f"expected a 32x32 RGB JPEG, got {pixels.shape}; "
                 "this demo uses CIFAR-10 test images"
             )
+
+        started = time.perf_counter()
+        y, cb, cr = read_dct(path)
+        decode_dct_ms = (time.perf_counter() - started) * 1000
         if y.shape != (4, 4, 64) or cb.shape != (2, 2, 64):
             raise ValueError(
                 f"unexpected DCT shapes {y.shape} / {cb.shape}; "
@@ -395,12 +374,16 @@ class DemoState:
             blocks_to_tensor(cr, self.device),
         )
 
-        rgb_infer_ms = median_gpu_ms(
-            lambda: self.rgb_model(rgb_input), self.device, repeats=5
-        )
-        dct_infer_ms = median_gpu_ms(
-            lambda: self.dct_model(*dct_inputs), self.device, repeats=5
-        )
+        with torch.inference_mode():
+            started = time.perf_counter()
+            rgb_logits = self.rgb_model(rgb_input)
+            synchronize(self.device)
+            rgb_infer_ms = (time.perf_counter() - started) * 1000
+
+            started = time.perf_counter()
+            dct_logits = self.dct_model(*dct_inputs)
+            synchronize(self.device)
+            dct_infer_ms = (time.perf_counter() - started) * 1000
 
         def run_rgb():
             with torch.inference_mode():
@@ -414,8 +397,8 @@ class DemoState:
         with ThreadPoolExecutor(max_workers=2) as executor:
             rgb_future = executor.submit(run_rgb)
             dct_future = executor.submit(run_dct)
-            rgb_logits = rgb_future.result()
-            dct_logits = dct_future.result()
+            rgb_future.result()
+            dct_future.result()
         synchronize(self.device)
         parallel_ms = (time.perf_counter() - started) * 1000
 

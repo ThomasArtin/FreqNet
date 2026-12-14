@@ -110,6 +110,8 @@ function resetView() {
   $("dct-verdict-label").textContent = "—";
   $("rgb-verdict-detail").textContent = "—";
   $("dct-verdict-detail").textContent = "—";
+  $("speedup-label").textContent = "—";
+  $("speedup-detail").textContent = "—";
   document.querySelectorAll(".steps li").forEach((step) => {
     step.classList.remove("active", "done");
   });
@@ -189,11 +191,12 @@ function fillResult(data) {
     `end-to-end ${data.dct.end_to_end_ms.toFixed(1)} ms`;
 
   const speedup = data.timing.speedup;
-  const speedupText = speedup == null ? "—" : `${speedup.toFixed(2)}×`;
-  $("summary").textContent =
-    `Both forward passes ran in parallel in ${data.timing.parallel_inference_ms.toFixed(1)} ms. ` +
-    `End-to-end speedup (decode + inference): ${speedupText} on ${data.timing.device.toUpperCase()}. ` +
-    "Single image, measured in this session.";
+  $("speedup-label").textContent =
+    speedup == null ? "—" : `${speedup.toFixed(2)}×`;
+  $("speedup-detail").textContent =
+    speedup == null
+      ? "—"
+      : `${data.rgb.end_to_end_ms.toFixed(1)} ms RGB vs ${data.dct.end_to_end_ms.toFixed(1)} ms DCT`;
 }
 
 async function runRandom() {
